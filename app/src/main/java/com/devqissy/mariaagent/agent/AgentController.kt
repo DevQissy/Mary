@@ -2,6 +2,7 @@ package com.devqissy.mariaagent.agent
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
+import android.util.Log
 import com.devqissy.mariaagent.data.SettingsStore
 import com.devqissy.mariaagent.llm.LlmClient
 import com.devqissy.mariaagent.llm.RateLimitException
@@ -25,6 +26,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 object AgentController {
+
+    private const val TAG = "MariaAgent"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val llmClient = LlmClient()
@@ -97,6 +100,7 @@ object AgentController {
 
                     val actionSummary = decision.action.describe()
                     val thought = decision.thought.ifBlank { actionSummary }
+                    Log.d(TAG, "Step $step: $actionSummary | $thought")
                     appendLog(step, thought, actionSummary)
                     history += "Step $step: $actionSummary (thought: $thought)"
 
@@ -220,6 +224,7 @@ object AgentController {
                 overlay?.setAgentRunning(false, "متوقف شد")
                 overlay?.hideCursor()
             } catch (e: Exception) {
+                Log.e(TAG, "Agent run failed: ${e.message}", e)
                 val msg = e.message ?: "خطای غیرمنتظره در اجرای ایجنت."
                 appendLog(
                     step = _state.value.logs.size + 1,
@@ -282,8 +287,8 @@ object AgentController {
             )
         }
         overlay?.setThinking(false, message)
-        overlay?.setAgentRunning(false, if (isError) "خطا" else "انجام شد")
-        delay(1800L)
+        overlay?.setAgentRunning(false, message)
+        delay(if (isError) 3000L else 1800L)
         overlay?.hideCursor()
     }
 
