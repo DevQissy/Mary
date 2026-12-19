@@ -131,7 +131,7 @@ Supported `action` values: `tap`, `long_press`, `swipe`, `type`, `open_app`, `ba
 
 ### 1. Clone the repository
 ```bash
-git clone https://github.com/<your-username>/Mary.git
+git clone https://github.com/DevQissy/Mary.git
 cd Mary
 ```
 
