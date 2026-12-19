@@ -4,13 +4,13 @@ plugins {
 }
 
 android {
-    namespace = "com.devqissy.mariaagent"
+    namespace = "com.devqissy.mary"
     compileSdk {
         version = release(37)
     }
 
     defaultConfig {
-        applicationId = "com.devqissy.mariaagent"
+        applicationId = "com.devqissy.mary"
         minSdk = 24
         targetSdk = 36
         versionCode = 1

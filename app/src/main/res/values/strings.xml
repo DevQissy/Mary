@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Maria Agent</string>
-    <string name="accessibility_service_label">ایجنت ماریا (کنترل با موسواره)</string>
-    <string name="accessibility_service_description">به ماریا اجازه می‌دهد عناصر صفحه را بخواند و با موسواره شناور دستورات شما را اجرا کند.</string>
+    <string name="app_name">Mary</string>
+    <string name="accessibility_service_label">Mary (کنترل با موسواره)</string>
+    <string name="accessibility_service_description">به Mary اجازه می‌دهد عناصر صفحه را بخواند و با موسواره شناور دستورات شما را اجرا کند.</string>
 </resources>
