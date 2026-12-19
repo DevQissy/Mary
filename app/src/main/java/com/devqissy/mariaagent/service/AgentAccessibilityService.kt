@@ -17,7 +17,7 @@ import com.devqissy.mariaagent.agent.AgentController
 import com.devqissy.mariaagent.data.SettingsStore
 import com.devqissy.mariaagent.model.ScreenSnapshot
 import com.devqissy.mariaagent.overlay.CursorOverlayController
-import com.devqissy.mariaagent.voice.VoicePromptActivity
+import com.devqissy.mariaagent.voice.CommandPromptActivity
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,11 +39,11 @@ class AgentAccessibilityService : AccessibilityService() {
         val settings = SettingsStore(this).load()
         overlayController = CursorOverlayController(
             context = this,
-            onRunCommand = { command ->
-                AgentController.start(command, applicationContext)
+            onPromptRequested = {
+                launchCommandPrompt(startVoice = false)
             },
             onVoiceRequested = {
-                launchVoicePrompt()
+                launchCommandPrompt(startVoice = true)
             },
             onStopRequested = {
                 AgentController.stop()
@@ -85,11 +85,10 @@ class AgentAccessibilityService : AccessibilityService() {
         overlayController?.setFloatingDockEnabled(enabled)
     }
 
-    private fun launchVoicePrompt() {
-        val intent = Intent(this, VoicePromptActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+    private fun launchCommandPrompt(startVoice: Boolean) {
+        runCatching {
+            startActivity(CommandPromptActivity.createIntent(this, startVoice = startVoice))
         }
-        runCatching { startActivity(intent) }
     }
 
     suspend fun captureScreen(includeScreenshot: Boolean): ScreenSnapshot {

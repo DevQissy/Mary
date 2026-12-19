@@ -37,11 +37,12 @@
         </activity>
 
         <activity
-            android:name=".voice.VoicePromptActivity"
+            android:name=".voice.CommandPromptActivity"
             android:excludeFromRecents="true"
             android:exported="false"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.MariaAgent.Translucent" />
+            android:theme="@style/Theme.MariaAgent.Translucent"
+            android:windowSoftInputMode="adjustResize" />
 
         <service
             android:name=".service.AgentAccessibilityService"
