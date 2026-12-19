@@ -46,7 +46,12 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
-    implementation(libs.picovoice.porcupine)
+    implementation(libs.vosk.android)
+    implementation(libs.jna.aar) {
+        artifact {
+            type = "aar"
+        }
+    }
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
     androidTestImplementation(platform(libs.androidx.compose.bom))

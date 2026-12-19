@@ -21,11 +21,7 @@ class SettingsStore(context: Context) {
             maxSteps = prefs.getInt(KEY_MAX_STEPS, 15).coerceIn(5, 30),
             showFloatingButton = prefs.getBoolean(KEY_FLOATING_BUTTON, true),
             wakeWordEnabled = prefs.getBoolean(KEY_WAKE_WORD_ENABLED, false),
-            picovoiceAccessKey = prefs.getString(KEY_PICOVOICE_ACCESS_KEY, "") ?: "",
-            wakeWordBuiltIn = prefs.getString(KEY_WAKE_WORD_BUILTIN, "JARVIS") ?: "JARVIS",
-            wakeWordCustomPath = prefs.getString(KEY_WAKE_WORD_CUSTOM_PATH, "") ?: "",
-            wakeWordCustomName = prefs.getString(KEY_WAKE_WORD_CUSTOM_NAME, "") ?: "",
-            wakeWordSensitivity = prefs.getFloat(KEY_WAKE_WORD_SENSITIVITY, 0.65f).coerceIn(0.3f, 0.95f)
+            wakeWordPhrase = prefs.getString(KEY_WAKE_WORD_PHRASE, "هی مری") ?: "هی مری"
         )
     }
 
@@ -39,11 +35,7 @@ class SettingsStore(context: Context) {
             .putInt(KEY_MAX_STEPS, config.maxSteps.coerceIn(5, 30))
             .putBoolean(KEY_FLOATING_BUTTON, config.showFloatingButton)
             .putBoolean(KEY_WAKE_WORD_ENABLED, config.wakeWordEnabled)
-            .putString(KEY_PICOVOICE_ACCESS_KEY, config.picovoiceAccessKey.trim())
-            .putString(KEY_WAKE_WORD_BUILTIN, config.wakeWordBuiltIn)
-            .putString(KEY_WAKE_WORD_CUSTOM_PATH, config.wakeWordCustomPath.trim())
-            .putString(KEY_WAKE_WORD_CUSTOM_NAME, config.wakeWordCustomName.trim())
-            .putFloat(KEY_WAKE_WORD_SENSITIVITY, config.wakeWordSensitivity.coerceIn(0.3f, 0.95f))
+            .putString(KEY_WAKE_WORD_PHRASE, config.wakeWordPhrase.trim().ifBlank { "هی مری" })
             .apply()
     }
 
@@ -57,10 +49,6 @@ class SettingsStore(context: Context) {
         private const val KEY_MAX_STEPS = "max_steps"
         private const val KEY_FLOATING_BUTTON = "show_floating_button"
         private const val KEY_WAKE_WORD_ENABLED = "wake_word_enabled"
-        private const val KEY_PICOVOICE_ACCESS_KEY = "picovoice_access_key"
-        private const val KEY_WAKE_WORD_BUILTIN = "wake_word_builtin"
-        private const val KEY_WAKE_WORD_CUSTOM_PATH = "wake_word_custom_path"
-        private const val KEY_WAKE_WORD_CUSTOM_NAME = "wake_word_custom_name"
-        private const val KEY_WAKE_WORD_SENSITIVITY = "wake_word_sensitivity"
+        private const val KEY_WAKE_WORD_PHRASE = "wake_word_phrase"
     }
 }

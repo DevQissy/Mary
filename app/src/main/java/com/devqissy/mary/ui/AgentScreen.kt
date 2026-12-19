@@ -152,10 +152,6 @@ fun AgentScreen(
             onToggleWakeWord(false)
             return
         }
-        if (config.picovoiceAccessKey.isBlank()) {
-            onOpenApiSettings()
-            return
-        }
         val needed = buildList {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
                 PackageManager.PERMISSION_GRANTED
@@ -207,7 +203,6 @@ fun AgentScreen(
                 modelName = config.model,
                 showFloatingDock = config.showFloatingButton,
                 wakeWordState = wakeWordState,
-                hasPicovoiceKey = config.picovoiceAccessKey.isNotBlank(),
                 wakeWordLabel = config.activeWakeWordLabel,
                 onOpenAccessibilitySettings = onOpenAccessibilitySettings,
                 onOpenApiSettings = onOpenApiSettings,
@@ -290,7 +285,6 @@ private fun StatusCard(
     modelName: String,
     showFloatingDock: Boolean,
     wakeWordState: WakeWordState,
-    hasPicovoiceKey: Boolean,
     wakeWordLabel: String,
     onOpenAccessibilitySettings: () -> Unit,
     onOpenApiSettings: () -> Unit,
@@ -363,15 +357,15 @@ private fun StatusCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "بیدارباش صوتی (Porcupine)",
+                        text = "بیدارباش صوتی آفلاین (Vosk)",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
                     val subtitle = when {
+                        wakeWordState.isLoading -> "در حال آماده‌سازی مدل آفلاین فارسی..."
                         wakeWordState.isRunning -> "فعال — بگویید «${wakeWordState.activeKeyword}»"
                         !wakeWordState.errorMessage.isNullOrBlank() -> wakeWordState.errorMessage
-                        hasPicovoiceKey -> "خاموش — کلمه انتخابی: $wakeWordLabel"
-                        else -> "ابتدا Picovoice AccessKey را در تنظیمات وارد کنید"
+                        else -> "خاموش — بدون کلید، کلمه فعلی: «$wakeWordLabel»"
                     }
                     Text(
                         text = subtitle,
@@ -384,7 +378,8 @@ private fun StatusCard(
                     )
                 }
                 Switch(
-                    checked = wakeWordState.isRunning,
+                    checked = wakeWordState.isRunning || wakeWordState.isLoading,
+                    enabled = !wakeWordState.isLoading,
                     onCheckedChange = onToggleWakeWord
                 )
             }

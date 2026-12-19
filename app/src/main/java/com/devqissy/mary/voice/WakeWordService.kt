@@ -1,13 +1,5 @@
 package com.devqissy.mary.voice
 
-import ai.picovoice.porcupine.Porcupine
-import ai.picovoice.porcupine.PorcupineActivationException
-import ai.picovoice.porcupine.PorcupineActivationLimitException
-import ai.picovoice.porcupine.PorcupineActivationRefusedException
-import ai.picovoice.porcupine.PorcupineException
-import ai.picovoice.porcupine.PorcupineInvalidArgumentException
-import ai.picovoice.porcupine.PorcupineManager
-import ai.picovoice.porcupine.PorcupineManagerCallback
 import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
@@ -24,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -31,14 +24,27 @@ import androidx.core.content.ContextCompat
 import com.devqissy.mary.MainActivity
 import com.devqissy.mary.R
 import com.devqissy.mary.data.SettingsStore
-import com.devqissy.mary.model.ApiConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.vosk.LibVosk
+import org.vosk.LogLevel
+import org.vosk.Model
+import org.vosk.Recognizer
+import org.vosk.android.RecognitionListener
+import org.vosk.android.SpeechService
 import java.io.File
 
 data class WakeWordState(
     val isRunning: Boolean = false,
+    val isLoading: Boolean = false,
     val isPaused: Boolean = false,
     val activeKeyword: String = "",
     val errorMessage: String? = null
@@ -47,9 +53,14 @@ data class WakeWordState(
 class WakeWordService : Service() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var porcupineManager: PorcupineManager? = null
-    private var currentKeywordLabel = ""
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    private var initJob: Job? = null
+    private var model: Model? = null
+    private var speechService: SpeechService? = null
+    private var currentPhrase = "هی مری"
     private var resumeTask: Runnable? = null
+    private var lastTriggerRealtimeMs = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -79,8 +90,11 @@ class WakeWordService : Service() {
 
     override fun onDestroy() {
         cancelPendingResume()
-        releasePorcupine()
-        _state.value = _state.value.copy(isRunning = false, isPaused = false)
+        initJob?.cancel()
+        releaseSpeechService()
+        releaseModel()
+        serviceScope.cancel()
+        _state.value = _state.value.copy(isRunning = false, isLoading = false, isPaused = false)
         super.onDestroy()
     }
 
@@ -95,16 +109,11 @@ class WakeWordService : Service() {
         }
 
         val config = SettingsStore(this).load()
-        if (config.picovoiceAccessKey.isBlank()) {
-            failAndStop("کلید Picovoice AccessKey در بخش تنظیمات وارد نشده است.")
-            return
-        }
-
-        currentKeywordLabel = config.activeWakeWordLabel
+        currentPhrase = config.activeWakeWordLabel
         ensureNotificationChannel()
 
         try {
-            val notification = buildNotification(currentKeywordLabel, paused = false)
+            val notification = buildNotification(currentPhrase, loading = true, paused = false)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 ServiceCompat.startForeground(
                     this,
@@ -121,70 +130,90 @@ class WakeWordService : Service() {
             return
         }
 
-        releasePorcupine()
+        initJob?.cancel()
+        releaseSpeechService()
+        _state.value = WakeWordState(
+            isRunning = false,
+            isLoading = true,
+            isPaused = false,
+            activeKeyword = currentPhrase,
+            errorMessage = null
+        )
 
-        try {
-            val manager = buildPorcupineManager(config)
-            manager.start()
-            porcupineManager = manager
-            _state.value = WakeWordState(
-                isRunning = true,
-                isPaused = false,
-                activeKeyword = currentKeywordLabel,
-                errorMessage = null
-            )
-            Log.d(TAG, "Porcupine wake-word listening started ($currentKeywordLabel)")
-        } catch (e: PorcupineActivationException) {
-            Log.e(TAG, "Porcupine activation failed", e)
-            failAndStop("کلید Picovoice نامعتبر است.")
-        } catch (e: PorcupineActivationLimitException) {
-            Log.e(TAG, "Porcupine activation limit reached", e)
-            failAndStop("سقف دستگاه‌های مجاز برای این کلید Picovoice پر شده است.")
-        } catch (e: PorcupineActivationRefusedException) {
-            Log.e(TAG, "Porcupine activation refused", e)
-            failAndStop("دسترسی کلید Picovoice رد شد.")
-        } catch (e: PorcupineInvalidArgumentException) {
-            Log.e(TAG, "Invalid Porcupine config", e)
-            failAndStop("تنظیمات یا فایل .ppn برای Porcupine نامعتبر است: ${e.message}")
-        } catch (e: PorcupineException) {
-            Log.e(TAG, "Porcupine initialization failed", e)
-            failAndStop("خطا در راه‌اندازی Porcupine: ${e.message}")
-        } catch (e: Exception) {
-            Log.e(TAG, "Unexpected wake-word error", e)
-            failAndStop("خطای غیرمنتظره در سرویس بیدارباش: ${e.message}")
+        initJob = serviceScope.launch {
+            try {
+                val loadedModel = model ?: withContext(Dispatchers.IO) {
+                    LibVosk.setLogLevel(LogLevel.WARNINGS)
+                    val modelDir = ensureBundledModelUnpacked()
+                    Model(modelDir.absolutePath)
+                }.also { model = it }
+
+                startVoskListener(loadedModel)
+                _state.value = WakeWordState(
+                    isRunning = true,
+                    isLoading = false,
+                    isPaused = false,
+                    activeKeyword = currentPhrase,
+                    errorMessage = null
+                )
+                updateNotification(loading = false, paused = false)
+                Log.d(TAG, "Vosk offline wake-word listening started ($currentPhrase)")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to initialize Vosk wake word", e)
+                failAndStop("خطا در راه‌اندازی موتور آفلاین Vosk: ${e.message}")
+            }
         }
     }
 
-    private fun buildPorcupineManager(config: ApiConfig): PorcupineManager {
-        val callback = PorcupineManagerCallback { keywordIndex ->
-            if (keywordIndex >= 0) {
-                mainHandler.post { onWakeWordDetected() }
+    private fun startVoskListener(voskModel: Model) {
+        releaseSpeechService()
+        val grammar = WakeWordMatcher.buildGrammarJson(currentPhrase)
+        val recognizer = Recognizer(voskModel, SAMPLE_RATE, grammar)
+        val listener = object : RecognitionListener {
+            override fun onPartialResult(hypothesis: String?) {
+                handleHypothesis(hypothesis)
+            }
+
+            override fun onResult(hypothesis: String?) {
+                handleHypothesis(hypothesis)
+            }
+
+            override fun onFinalResult(hypothesis: String?) {
+                handleHypothesis(hypothesis)
+            }
+
+            override fun onError(exception: Exception?) {
+                Log.e(TAG, "Vosk recognition error", exception)
+                if (_state.value.isRunning && !_state.value.isPaused) {
+                    scheduleResume()
+                }
+            }
+
+            override fun onTimeout() {
+                if (_state.value.isRunning && !_state.value.isPaused) {
+                    scheduleResume()
+                }
             }
         }
 
-        val builder = PorcupineManager.Builder()
-            .setAccessKey(config.picovoiceAccessKey.trim())
-            .setSensitivity(config.wakeWordSensitivity.coerceIn(0.3f, 0.95f))
+        val service = SpeechService(recognizer, SAMPLE_RATE)
+        speechService = service
+        service.startListening(listener)
+    }
 
-        val customFile = config.wakeWordCustomPath
-            .takeIf { it.isNotBlank() }
-            ?.let { File(it) }
-            ?.takeIf { it.exists() && it.isFile }
+    private fun handleHypothesis(hypothesisJson: String?) {
+        if (!_state.value.isRunning || _state.value.isPaused) return
+        if (!WakeWordMatcher.matchesHypothesisJson(hypothesisJson, currentPhrase)) return
 
-        if (customFile != null) {
-            builder.setKeywordPath(customFile.absolutePath)
-        } else {
-            val builtIn = runCatching {
-                Porcupine.BuiltInKeyword.valueOf(config.wakeWordBuiltIn)
-            }.getOrDefault(Porcupine.BuiltInKeyword.JARVIS)
-            builder.setKeyword(builtIn)
-        }
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastTriggerRealtimeMs < TRIGGER_COOLDOWN_MS) return
+        lastTriggerRealtimeMs = now
 
-        return builder.build(applicationContext, callback)
+        mainHandler.post { onWakeWordDetected() }
     }
 
     private fun onWakeWordDetected() {
-        Log.d(TAG, "Wake word detected: $currentKeywordLabel")
+        Log.d(TAG, "Wake word detected: $currentPhrase")
         pauseDetector()
         playWakeTone()
         runCatching {
@@ -197,33 +226,81 @@ class WakeWordService : Service() {
 
     private fun pauseDetector() {
         cancelPendingResume()
-        runCatching { porcupineManager?.stop() }
+        releaseSpeechService()
         if (_state.value.isRunning) {
             _state.value = _state.value.copy(isPaused = true)
-            updateNotification(paused = true)
+            updateNotification(loading = false, paused = true)
         }
     }
 
     private fun scheduleResume() {
         cancelPendingResume()
-        if (porcupineManager == null) return
+        val voskModel = model ?: return
         val task = Runnable {
             try {
-                porcupineManager?.start()
-                _state.value = _state.value.copy(isRunning = true, isPaused = false, errorMessage = null)
-                updateNotification(paused = false)
+                startVoskListener(voskModel)
+                _state.value = _state.value.copy(
+                    isRunning = true,
+                    isLoading = false,
+                    isPaused = false,
+                    errorMessage = null
+                )
+                updateNotification(loading = false, paused = false)
             } catch (e: Exception) {
-                Log.e(TAG, "Failed to resume Porcupine", e)
+                Log.e(TAG, "Failed to resume Vosk", e)
                 failAndStop("خطا در شروع مجدد گوش دادن: ${e.message}")
             }
         }
         resumeTask = task
-        mainHandler.postDelayed(task, 350L)
+        mainHandler.postDelayed(task, 420L)
     }
 
     private fun cancelPendingResume() {
         resumeTask?.let { mainHandler.removeCallbacks(it) }
         resumeTask = null
+    }
+
+    private fun ensureBundledModelUnpacked(): File {
+        val targetDir = File(filesDir, MODEL_ASSET_DIR)
+        val readyMarker = File(targetDir, READY_MARKER_NAME)
+        if (readyMarker.exists()) {
+            return targetDir
+        }
+
+        if (targetDir.exists()) {
+            targetDir.deleteRecursively()
+        }
+        targetDir.mkdirs()
+
+        copyAssetTree(MODEL_ASSET_DIR, targetDir)
+        readyMarker.writeText("ok")
+        return targetDir
+    }
+
+    private fun copyAssetTree(assetPath: String, targetDir: File) {
+        val entries = assets.list(assetPath).orEmpty()
+        if (entries.isEmpty()) {
+            assets.open(assetPath).use { input ->
+                targetDir.outputStream().use { output -> input.copyTo(output) }
+            }
+            return
+        }
+
+        if (!targetDir.exists()) {
+            targetDir.mkdirs()
+        }
+        for (entry in entries) {
+            val childAsset = "$assetPath/$entry"
+            val childTarget = File(targetDir, entry)
+            val subEntries = assets.list(childAsset).orEmpty()
+            if (subEntries.isNotEmpty()) {
+                copyAssetTree(childAsset, childTarget)
+            } else {
+                assets.open(childAsset).use { input ->
+                    childTarget.outputStream().use { output -> input.copyTo(output) }
+                }
+            }
+        }
     }
 
     private fun playWakeTone() {
@@ -235,13 +312,15 @@ class WakeWordService : Service() {
     }
 
     private fun failAndStop(message: String) {
-        releasePorcupine()
+        cancelPendingResume()
+        releaseSpeechService()
         val store = SettingsStore(this)
         store.save(store.load().copy(wakeWordEnabled = false))
         _state.value = WakeWordState(
             isRunning = false,
+            isLoading = false,
             isPaused = false,
-            activeKeyword = currentKeywordLabel,
+            activeKeyword = currentPhrase,
             errorMessage = message
         )
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
@@ -250,25 +329,33 @@ class WakeWordService : Service() {
 
     private fun stopAndShutdown() {
         cancelPendingResume()
-        releasePorcupine()
+        initJob?.cancel()
+        releaseSpeechService()
+        releaseModel()
         val store = SettingsStore(this)
         store.save(store.load().copy(wakeWordEnabled = false))
         _state.value = WakeWordState(
             isRunning = false,
+            isLoading = false,
             isPaused = false,
-            activeKeyword = currentKeywordLabel,
+            activeKeyword = currentPhrase,
             errorMessage = null
         )
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
-    private fun releasePorcupine() {
-        porcupineManager?.let { manager ->
-            runCatching { manager.stop() }
-            runCatching { manager.delete() }
+    private fun releaseSpeechService() {
+        speechService?.let { svc ->
+            runCatching { svc.stop() }
+            runCatching { svc.shutdown() }
         }
-        porcupineManager = null
+        speechService = null
+    }
+
+    private fun releaseModel() {
+        model?.let { m -> runCatching { m.close() } }
+        model = null
     }
 
     private fun ensureNotificationChannel() {
@@ -285,12 +372,12 @@ class WakeWordService : Service() {
         manager.createNotificationChannel(channel)
     }
 
-    private fun updateNotification(paused: Boolean) {
+    private fun updateNotification(loading: Boolean, paused: Boolean) {
         val manager = getSystemService(NotificationManager::class.java) ?: return
-        manager.notify(NOTIFICATION_ID, buildNotification(currentKeywordLabel, paused))
+        manager.notify(NOTIFICATION_ID, buildNotification(currentPhrase, loading, paused))
     }
 
-    private fun buildNotification(keyword: String, paused: Boolean): Notification {
+    private fun buildNotification(keyword: String, loading: Boolean, paused: Boolean): Notification {
         val openAppIntent = PendingIntent.getActivity(
             this,
             0,
@@ -304,10 +391,10 @@ class WakeWordService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
 
-        val content = if (paused) {
-            "در حال دریافت فرمان صوتی..."
-        } else {
-            "در حال گوش دادن برای «$keyword»"
+        val content = when {
+            loading -> "در حال آماده‌سازی مدل آفلاین فارسی..."
+            paused -> "در حال دریافت فرمان صوتی..."
+            else -> "در حال گوش دادن آفلاین برای «$keyword»"
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -325,6 +412,10 @@ class WakeWordService : Service() {
         private const val TAG = "MaryWakeWord"
         private const val CHANNEL_ID = "mary_wake_word_channel"
         private const val NOTIFICATION_ID = 4102
+        private const val SAMPLE_RATE = 16000.0f
+        private const val TRIGGER_COOLDOWN_MS = 2500L
+        private const val MODEL_ASSET_DIR = "vosk-model-fa"
+        private const val READY_MARKER_NAME = ".unpacked_v042"
 
         private const val ACTION_START = "com.devqissy.mary.action.WAKE_START"
         private const val ACTION_PAUSE = "com.devqissy.mary.action.WAKE_PAUSE"

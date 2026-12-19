@@ -1,11 +1,6 @@
 ﻿package com.devqissy.mary.ui
 
-import android.content.Context
-import android.net.Uri
 import android.os.Build
-import android.provider.OpenableColumns
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -41,7 +36,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -52,7 +46,6 @@ import com.devqissy.mary.llm.LlmClient
 import com.devqissy.mary.model.ApiConfig
 import com.devqissy.mary.model.ApiProvider
 import kotlinx.coroutines.launch
-import java.io.File
 import kotlin.math.roundToInt
 
 @Composable
@@ -69,36 +62,14 @@ fun SettingsScreen(
     var maxSteps by remember(config) { mutableFloatStateOf(config.maxSteps.toFloat()) }
     var showKey by remember { mutableStateOf(false) }
 
-    var picovoiceKey by remember(config) { mutableStateOf(config.picovoiceAccessKey) }
-    var showPicovoiceKey by remember { mutableStateOf(false) }
-    var wakeWordBuiltIn by remember(config) { mutableStateOf(config.wakeWordBuiltIn) }
-    var wakeWordCustomPath by remember(config) { mutableStateOf(config.wakeWordCustomPath) }
-    var wakeWordCustomName by remember(config) { mutableStateOf(config.wakeWordCustomName) }
-    var wakeWordSensitivity by remember(config) { mutableFloatStateOf(config.wakeWordSensitivity) }
+    var wakeWordPhrase by remember(config) { mutableStateOf(config.wakeWordPhrase) }
 
     var testing by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackIsError by remember { mutableStateOf(false) }
 
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val llmClient = remember { LlmClient() }
-
-    val ppnPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val imported = importPpnFile(context, uri)
-        if (imported != null) {
-            wakeWordCustomPath = imported.first
-            wakeWordCustomName = imported.second
-            feedback = "فایل بیدارباش «${imported.second}» بارگذاری شد. برای اعمال، ذخیره تنظیمات را بزنید."
-            feedbackIsError = false
-        } else {
-            feedback = "خواندن فایل .ppn ناموفق بود."
-            feedbackIsError = true
-        }
-    }
 
     fun currentDraft() = config.copy(
         provider = provider,
@@ -107,11 +78,7 @@ fun SettingsScreen(
         baseUrl = baseUrl.trim(),
         sendScreenshot = sendScreenshot,
         maxSteps = maxSteps.roundToInt(),
-        picovoiceAccessKey = picovoiceKey.trim(),
-        wakeWordBuiltIn = wakeWordBuiltIn,
-        wakeWordCustomPath = wakeWordCustomPath,
-        wakeWordCustomName = wakeWordCustomName,
-        wakeWordSensitivity = wakeWordSensitivity
+        wakeWordPhrase = wakeWordPhrase.trim().ifBlank { "هی مری" }
     )
 
     LazyColumn(
@@ -330,109 +297,45 @@ fun SettingsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "بیدارباش صوتی (Picovoice Porcupine)",
+                        text = "بیدارباش صوتی آفلاین (Vosk)",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
 
-                    val wakeFieldColors = TextFieldDefaults.colors(
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent
-                    )
-
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        TextField(
-                            value = picovoiceKey,
-                            onValueChange = { picovoiceKey = it },
-                            label = { Text("Picovoice AccessKey") },
-                            singleLine = true,
-                            visualTransformation = if (showPicovoiceKey) {
-                                VisualTransformation.None
-                            } else {
-                                PasswordVisualTransformation()
-                            },
-                            trailingIcon = {
-                                TextButton(onClick = { showPicovoiceKey = !showPicovoiceKey }) {
-                                    Text(if (showPicovoiceKey) "مخفی" else "نمایش")
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = wakeFieldColors
-                        )
-                    }
-
                     Text(
-                        text = "کلید رایگان و فایل سفارشی «Hey Mary» (.ppn برای Android) را از console.picovoice.ai بگیرید.",
+                        text = "مدل فارسی به‌صورت ۱۰۰٪ آفلاین داخل خود اپلیکیشن قرار دارد و بدون نیاز به کلید یا اینترنت کار می‌کند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    Text(
-                        text = "کلمه بیدارباش آماده:",
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium
-                    )
-
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(ApiConfig.builtInWakeWords) { (enumName, label) ->
+                        items(ApiConfig.wakeWordSuggestions) { phrase ->
                             FilterChip(
-                                selected = wakeWordCustomPath.isBlank() && wakeWordBuiltIn == enumName,
+                                selected = wakeWordPhrase.trim() == phrase,
                                 border = null,
                                 colors = FilterChipDefaults.filterChipColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceVariant
                                 ),
-                                onClick = {
-                                    wakeWordBuiltIn = enumName
-                                    wakeWordCustomPath = ""
-                                    wakeWordCustomName = ""
-                                },
-                                label = { Text(label) }
+                                onClick = { wakeWordPhrase = phrase },
+                                label = { Text(phrase) }
                             )
                         }
                     }
 
-                    Row(
+                    TextField(
+                        value = wakeWordPhrase,
+                        onValueChange = { wakeWordPhrase = it },
+                        label = { Text("کلمه یا عبارت بیدارباش (فارسی)") },
+                        singleLine = true,
+                        placeholder = { Text("هی مری") },
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilledTonalButton(
-                            onClick = { ppnPickerLauncher.launch(arrayOf("*/*")) },
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Text(
-                                if (wakeWordCustomName.isNotBlank()) {
-                                    "فایل: $wakeWordCustomName"
-                                } else {
-                                    "انتخاب فایل سفارشی (.ppn) مثل Hey Mary"
-                                }
-                            )
-                        }
-                        if (wakeWordCustomPath.isNotBlank()) {
-                            TextButton(
-                                onClick = {
-                                    wakeWordCustomPath = ""
-                                    wakeWordCustomName = ""
-                                }
-                            ) {
-                                Text("حذف")
-                            }
-                        }
-                    }
-
-                    Column {
-                        Text(
-                            text = "حساسیت تشخیص کلمه بیدارباش: ${(wakeWordSensitivity * 100).roundToInt()}٪",
-                            style = MaterialTheme.typography.bodyMedium
+                        shape = RoundedCornerShape(14.dp),
+                        colors = TextFieldDefaults.colors(
+                            focusedIndicatorColor = Color.Transparent,
+                            unfocusedIndicatorColor = Color.Transparent,
+                            disabledIndicatorColor = Color.Transparent
                         )
-                        Slider(
-                            value = wakeWordSensitivity,
-                            onValueChange = { wakeWordSensitivity = it },
-                            valueRange = 0.3f..0.95f
-                        )
-                    }
+                    )
                 }
             }
         }
@@ -502,20 +405,4 @@ fun SettingsScreen(
             }
         }
     }
-}
-
-private fun importPpnFile(context: Context, uri: Uri): Pair<String, String>? {
-    return runCatching {
-        val displayName = context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-            val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-            if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
-        } ?: "custom_wake_word.ppn"
-
-        val target = File(context.filesDir, "wake_word_custom.ppn")
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            target.outputStream().use { output -> input.copyTo(output) }
-        } ?: return null
-
-        target.absolutePath to displayName
-    }.getOrNull()
 }

@@ -21,27 +21,17 @@ data class ApiConfig(
     val maxSteps: Int = 15,
     val showFloatingButton: Boolean = true,
     val wakeWordEnabled: Boolean = false,
-    val picovoiceAccessKey: String = "",
-    val wakeWordBuiltIn: String = "JARVIS",
-    val wakeWordCustomPath: String = "",
-    val wakeWordCustomName: String = "",
-    val wakeWordSensitivity: Float = 0.65f
+    val wakeWordPhrase: String = "هی مری"
 ) {
     val activeWakeWordLabel: String
-        get() = if (wakeWordCustomPath.isNotBlank() && wakeWordCustomName.isNotBlank()) {
-            wakeWordCustomName.removeSuffix(".ppn")
-        } else {
-            builtInWakeWords.firstOrNull { it.first == wakeWordBuiltIn }?.second ?: wakeWordBuiltIn
-        }
+        get() = wakeWordPhrase.trim().ifBlank { "هی مری" }
 
     companion object {
-        val builtInWakeWords = listOf(
-            "JARVIS" to "Jarvis",
-            "HEY_SIRI" to "Hey Siri",
-            "COMPUTER" to "Computer",
-            "ALEXA" to "Alexa",
-            "PORCUPINE" to "Porcupine",
-            "PICOVOICE" to "Picovoice"
+        val wakeWordSuggestions = listOf(
+            "هی مری",
+            "مری",
+            "سلام مری",
+            "دستیار"
         )
 
         val presets = listOf(

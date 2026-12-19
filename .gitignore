@@ -22,4 +22,5 @@ app/build/
 *.keystore
 credentials.json
 secrets.*
+app/src/main/assets/vosk-model-fa/
 
