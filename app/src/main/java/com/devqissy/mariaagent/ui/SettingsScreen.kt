@@ -15,14 +15,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -33,6 +35,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -104,6 +107,10 @@ fun SettingsScreen(
                             val selected = provider == preset.provider && model.trim() == preset.model
                             FilterChip(
                                 selected = selected,
+                                border = null,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                                ),
                                 onClick = {
                                     provider = preset.provider
                                     model = preset.model
@@ -139,6 +146,10 @@ fun SettingsScreen(
                         ApiProvider.entries.forEach { item ->
                             FilterChip(
                                 selected = provider == item,
+                                border = null,
+                                colors = FilterChipDefaults.filterChipColors(
+                                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                                ),
                                 onClick = { provider = item },
                                 label = {
                                     Text(
@@ -149,8 +160,14 @@ fun SettingsScreen(
                         }
                     }
 
+                    val borderlessColors = TextFieldDefaults.colors(
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent
+                    )
+
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        OutlinedTextField(
+                        TextField(
                             value = apiKey,
                             onValueChange = { apiKey = it },
                             label = { Text("API Key") },
@@ -166,28 +183,31 @@ fun SettingsScreen(
                                 }
                             },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            colors = borderlessColors
                         )
 
-                        OutlinedTextField(
+                        TextField(
                             value = model,
                             onValueChange = { model = it },
                             label = { Text("Model Name") },
                             singleLine = true,
                             placeholder = { Text("gemini-2.5-flash") },
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(14.dp),
+                            colors = borderlessColors
                         )
 
                         if (provider == ApiProvider.OPENAI_COMPATIBLE) {
-                            OutlinedTextField(
+                            TextField(
                                 value = baseUrl,
                                 onValueChange = { baseUrl = it },
                                 label = { Text("Base URL") },
                                 singleLine = true,
                                 placeholder = { Text("https://api.groq.com/openai/v1") },
                                 modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp)
+                                shape = RoundedCornerShape(14.dp),
+                                colors = borderlessColors
                             )
                         }
                     }
@@ -281,7 +301,7 @@ fun SettingsScreen(
                     Text("ذخیره تنظیمات")
                 }
 
-                OutlinedButton(
+                FilledTonalButton(
                     onClick = {
                         val draft = currentDraft()
                         onSave(draft)

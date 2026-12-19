@@ -32,11 +32,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -370,7 +372,7 @@ private fun CommandCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
+                TextField(
                     value = command,
                     onValueChange = onCommandChange,
                     enabled = !isRunning,
@@ -378,7 +380,12 @@ private fun CommandCard(
                     minLines = 2,
                     maxLines = 4,
                     placeholder = { Text("مثلاً: تنظیمات را باز کن یا دکمه میکروفون را بزنید") },
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    colors = TextFieldDefaults.colors(
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent
+                    )
                 )
 
                 FilledIconButton(
@@ -419,6 +426,10 @@ private fun CommandCard(
                 items(sampleCommands) { sample ->
                     SuggestionChip(
                         onClick = { if (!isRunning) onCommandChange(sample) },
+                        border = null,
+                        colors = SuggestionChipDefaults.suggestionChipColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        ),
                         label = { Text(sample, style = MaterialTheme.typography.labelMedium) }
                     )
                 }

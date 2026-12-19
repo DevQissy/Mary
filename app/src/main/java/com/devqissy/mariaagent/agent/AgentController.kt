@@ -78,8 +78,8 @@ object AgentController {
 
         activeJob = scope.launch {
             val history = mutableListOf<String>()
-            overlay?.showCursor("آماده‌سازی...")
-            overlay?.setAgentRunning(true, "در حال اجرا...")
+            overlay?.showCursor("")
+            overlay?.setAgentRunning(true, "")
 
             try {
                 if (minimizeOwnApp) {
@@ -90,32 +90,34 @@ object AgentController {
                 for (step in 1..config.maxSteps) {
                     ensureActive()
 
-                    updateStatus("مرحله $step: خواندن صفحه...", overlay)
+                    _state.update { it.copy(statusText = "مرحله $step: خواندن صفحه...") }
                     val snapshot = service.captureScreen(includeScreenshot = config.sendScreenshot)
 
-                    updateStatus("مرحله $step: تصمیم‌گیری مدل...", overlay, thinking = true)
+                    _state.update { it.copy(statusText = "مرحله $step: تصمیم‌گیری مدل...") }
+                    overlay?.setThinking(true)
 
                     val decision = requestWithRetry(config, trimmedGoal, snapshot, history)
                     ensureActive()
 
                     val actionSummary = decision.action.describe()
-                    val thought = decision.thought.ifBlank { actionSummary }
-                    Log.d(TAG, "Step $step: $actionSummary | $thought")
-                    appendLog(step, thought, actionSummary)
-                    history += "Step $step: $actionSummary (thought: $thought)"
+                    val thought = decision.thought.trim()
+                    val logThought = thought.ifBlank { actionSummary }
+                    Log.d(TAG, "Step $step: $actionSummary | $logThought")
+                    appendLog(step, logThought, actionSummary)
+                    history += "Step $step: $actionSummary (thought: $logThought)"
 
+                    _state.update { it.copy(statusText = logThought) }
                     overlay?.setThinking(false, thought)
-                    updateStatus(actionSummary, overlay)
 
                     when (val action = decision.action) {
                         is AgentAction.Tap -> {
-                            overlay?.moveCursorAndRipple(action.x, action.y, actionSummary)
+                            overlay?.moveCursorAndRipple(action.x, action.y, thought)
                             service.performTap(action.x, action.y)
                             delay(850L)
                         }
 
                         is AgentAction.LongPress -> {
-                            overlay?.moveCursorAndRipple(action.x, action.y, actionSummary)
+                            overlay?.moveCursorAndRipple(action.x, action.y, thought)
                             service.performLongPress(action.x, action.y)
                             delay(850L)
                         }
@@ -129,7 +131,7 @@ object AgentController {
                                         action.x2,
                                         action.y2,
                                         action.durationMs,
-                                        actionSummary
+                                        thought
                                     )
                                 }
                                 val gesture = async {
@@ -150,7 +152,7 @@ object AgentController {
 
                         is AgentAction.Type -> {
                             if (action.x != null && action.y != null) {
-                                overlay?.moveCursorAndRipple(action.x, action.y, actionSummary)
+                                overlay?.moveCursorAndRipple(action.x, action.y, thought)
                             }
                             val ok = service.performType(action.text, action.x, action.y, action.submit)
                             if (!ok) {
@@ -289,6 +291,8 @@ object AgentController {
         overlay?.setThinking(false, message)
         overlay?.setAgentRunning(false, message)
         delay(if (isError) 3000L else 1800L)
+        overlay?.setThinking(false, "")
+        delay(200L)
         overlay?.hideCursor()
     }
 
