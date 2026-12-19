@@ -1,12 +1,13 @@
 ﻿package com.devqissy.mary.service
 
 import android.graphics.Rect
+import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
 import com.devqissy.mary.model.UiNode
 
 object ScreenReader {
 
-    private const val MAX_NODES = 90
+    private const val MAX_NODES = 120
 
     fun collectNodes(
         root: AccessibilityNodeInfo?,
@@ -15,11 +16,11 @@ object ScreenReader {
     ): List<UiNode> {
         if (root == null) return emptyList()
 
-        val result = mutableListOf<UiNode>()
+        val raw = mutableListOf<UiNode>()
         val seen = HashSet<String>()
 
         fun traverse(node: AccessibilityNodeInfo, depth: Int) {
-            if (result.size >= MAX_NODES || depth > 28) return
+            if (raw.size >= MAX_NODES * 2 || depth > 30) return
             if (!node.isVisibleToUser) return
 
             val rect = Rect()
@@ -33,7 +34,16 @@ object ScreenReader {
                 rect.top < screenHeight
 
             if (visibleInScreen) {
-                val text = node.text?.toString()?.trim().orEmpty()
+                val showingHint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                    node.isShowingHintText
+                val text = node.text?.toString()?.trim().orEmpty().ifBlank {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        node.hintText?.toString()?.trim().orEmpty()
+                    } else {
+                        ""
+                    }
+                }
+                val isHintText = showingHint || (node.isEditable && node.text.isNullOrEmpty() && text.isNotBlank())
                 val desc = node.contentDescription?.toString()?.trim().orEmpty()
                 val resId = node.viewIdResourceName?.trim().orEmpty()
                 val cls = node.className?.toString()?.trim().orEmpty()
@@ -41,6 +51,8 @@ object ScreenReader {
                 val editable = node.isEditable
                 val scrollable = node.isScrollable
                 val focused = node.isFocused
+                val selected = node.isSelected
+                val checked = node.isChecked
 
                 val meaningful = text.isNotBlank() ||
                     desc.isNotBlank() ||
@@ -55,11 +67,11 @@ object ScreenReader {
                     val bottom = rect.bottom.coerceIn(0, screenHeight)
                     val cx = (left + right) / 2
                     val cy = (top + bottom) / 2
-                    val dedupKey = "${cx / 12}:${cy / 12}:$text:$desc:$editable:$clickable"
+                    val dedupKey = "${cx / 12}:${cy / 12}:$text:$desc:$editable:$clickable:$selected:$checked"
 
                     if (seen.add(dedupKey)) {
-                        result += UiNode(
-                            index = result.size + 1,
+                        raw += UiNode(
+                            index = raw.size + 1,
                             text = text,
                             contentDesc = desc,
                             resourceId = resId,
@@ -71,7 +83,10 @@ object ScreenReader {
                             clickable = clickable,
                             editable = editable,
                             scrollable = scrollable,
-                            focused = focused
+                            focused = focused,
+                            selected = selected,
+                            checked = checked,
+                            showingHint = isHintText
                         )
                     }
                 }
@@ -79,13 +94,21 @@ object ScreenReader {
 
             val childCount = node.childCount
             for (i in 0 until childCount) {
-                if (result.size >= MAX_NODES) break
+                if (raw.size >= MAX_NODES * 2) break
                 val child = node.getChild(i) ?: continue
                 traverse(child, depth + 1)
             }
         }
 
         traverse(root, 0)
-        return result
+
+        if (raw.size <= MAX_NODES) return raw
+
+        // Keep all editable/focused/bottom-bar interactive controls even on long feeds/comment sheets.
+        val priority = raw.filter { it.editable || it.focused || it.selected || it.checked }
+        val others = raw.filterNot { it in priority }.take((MAX_NODES - priority.size).coerceAtLeast(0))
+        return (others + priority)
+            .sortedWith(compareBy({ it.top }, { it.left }))
+            .mapIndexed { idx, node -> node.copy(index = idx + 1) }
     }
 }

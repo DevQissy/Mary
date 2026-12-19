@@ -90,11 +90,11 @@ class LlmClient {
         appendLine()
         appendLine(snapshot.toPromptSummary())
         if (history.isNotEmpty()) {
-            appendLine("Previous steps:")
-            history.takeLast(8).forEach { appendLine("- $it") }
+            appendLine("Previous steps and verified outcomes:")
+            history.takeLast(12).forEach { appendLine("- $it") }
             appendLine()
         }
-        appendLine("Choose the single best next action and return ONLY valid JSON.")
+        appendLine("Review the previous step outcomes carefully before deciding. Choose the single best next action and return ONLY valid JSON.")
     }
 
     private fun callGemini(
@@ -294,8 +294,14 @@ class LlmClient {
             2. Prefer "open_app" when you need to launch a specific app instead of hunting through the launcher.
             3. For "tap" or "type", use the exact center @(x,y) of the target UI element (and optionally its "node" number).
             4. If the target isn't visible in a list, use "swipe" to scroll down (higher y1 to lower y2) or up.
-            5. Do not repeat the exact same failing action more than twice; try a different path or return "fail".
-            6. As soon as the user's goal is achieved, immediately return "done".
+            5. NEVER repeat side-effect actions (posting a comment, sending a message, liking/toggling) once they have already been executed:
+               - Check "Previous steps and verified outcomes" first!
+               - After typing text and tapping Post/Send (or submitting), if the input field becomes (EMPTY) / shows its placeholder hint again, that CONFIRMS the comment or message was sent — NEVER type or send it a second time!
+               - If the screen shows "Posting...", "Sending...", or "در حال ارسال", use "wait" instead of tapping Send/Post again.
+               - When a visible Post/Send/ارسال button exists on screen, use "type" with "submit":false first, then "tap" that Post/Send button once on the next step (do not submit twice).
+               - Check [selected]/[checked] flags or descriptions like "Liked"/"Unlike" before tapping a toggle/like button so you don't undo an already completed action.
+            6. Do not repeat the exact same failing action more than twice; try a different path or return "fail".
+            7. As soon as all parts of the user's goal are accomplished, immediately return "done".
         """.trimIndent()
     }
 }

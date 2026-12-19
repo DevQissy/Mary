@@ -9,6 +9,7 @@ import com.devqissy.mary.llm.RateLimitException
 import com.devqissy.mary.model.AgentAction
 import com.devqissy.mary.model.AgentState
 import com.devqissy.mary.model.AgentStepLog
+import com.devqissy.mary.model.ScreenSnapshot
 import com.devqissy.mary.service.AgentAccessibilityService
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -78,134 +79,98 @@ object AgentController {
 
         activeJob = scope.launch {
             val history = mutableListOf<String>()
+            val guard = ActionGuard()
+            var consecutiveBlocks = 0
+
             overlay?.showCursor("")
             overlay?.setAgentRunning(true, "")
 
             try {
                 if (minimizeOwnApp) {
-                    delay(350L)
+                    delay(400L)
                 }
 
+                var currentSnapshot = service.captureScreen(includeScreenshot = config.sendScreenshot)
                 var completed = false
+
                 for (step in 1..config.maxSteps) {
                     ensureActive()
-
-                    _state.update { it.copy(statusText = "مرحله $step: خواندن صفحه...") }
-                    val snapshot = service.captureScreen(includeScreenshot = config.sendScreenshot)
 
                     _state.update { it.copy(statusText = "مرحله $step: تصمیم‌گیری مدل...") }
                     overlay?.setThinking(true)
 
-                    val decision = requestWithRetry(config, trimmedGoal, snapshot, history)
+                    val decision = requestWithRetry(config, trimmedGoal, currentSnapshot, history)
                     ensureActive()
 
-                    val actionSummary = decision.action.describe()
+                    val action = decision.action
+                    val actionSummary = action.describe()
                     val thought = decision.thought.trim()
                     val logThought = thought.ifBlank { actionSummary }
+
+                    val blockReason = guard.checkBeforeExecution(action, currentSnapshot)
+                    if (blockReason != null) {
+                        consecutiveBlocks++
+                        Log.w(TAG, "Step $step blocked: $blockReason")
+                        history += "Step $step: $blockReason"
+                        appendLog(
+                            step = step,
+                            thought = "جلوگیری از تکرار عملیات قبلی",
+                            actionSummary = actionSummary
+                        )
+                        if (consecutiveBlocks >= 2) {
+                            finishRun("عملیات پیش‌تر انجام شده بود؛ برای جلوگیری از تکرار متوقف شد.", overlay)
+                            completed = true
+                            break
+                        }
+                        delay(400L)
+                        currentSnapshot = service.captureScreen(includeScreenshot = config.sendScreenshot)
+                        continue
+                    }
+                    consecutiveBlocks = 0
+
                     Log.d(TAG, "Step $step: $actionSummary | $logThought")
                     appendLog(step, logThought, actionSummary)
-                    history += "Step $step: $actionSummary (thought: $logThought)"
-
                     _state.update { it.copy(statusText = logThought) }
                     overlay?.setThinking(false, thought)
 
-                    when (val action = decision.action) {
-                        is AgentAction.Tap -> {
-                            overlay?.moveCursorAndRipple(action.x, action.y, thought)
-                            service.performTap(action.x, action.y)
-                            delay(850L)
-                        }
-
-                        is AgentAction.LongPress -> {
-                            overlay?.moveCursorAndRipple(action.x, action.y, thought)
-                            service.performLongPress(action.x, action.y)
-                            delay(850L)
-                        }
-
-                        is AgentAction.Swipe -> {
-                            coroutineScope {
-                                val visual = async {
-                                    overlay?.animateSwipeGesture(
-                                        action.x1,
-                                        action.y1,
-                                        action.x2,
-                                        action.y2,
-                                        action.durationMs,
-                                        thought
-                                    )
-                                }
-                                val gesture = async {
-                                    delay(220L)
-                                    service.performSwipe(
-                                        action.x1,
-                                        action.y1,
-                                        action.x2,
-                                        action.y2,
-                                        action.durationMs
-                                    )
-                                }
-                                visual.await()
-                                gesture.await()
-                            }
-                            delay(800L)
-                        }
-
-                        is AgentAction.Type -> {
-                            if (action.x != null && action.y != null) {
-                                overlay?.moveCursorAndRipple(action.x, action.y, thought)
-                            }
-                            val ok = service.performType(action.text, action.x, action.y, action.submit)
-                            if (!ok) {
-                                history += "Note: typing failed because no editable field was focused."
-                            }
-                            delay(750L)
-                        }
-
-                        AgentAction.Back -> {
-                            service.performGlobal(AccessibilityService.GLOBAL_ACTION_BACK)
-                            delay(750L)
-                        }
-
-                        AgentAction.Home -> {
-                            service.performGlobal(AccessibilityService.GLOBAL_ACTION_HOME)
-                            delay(850L)
-                        }
-
-                        AgentAction.Recents -> {
-                            service.performGlobal(AccessibilityService.GLOBAL_ACTION_RECENTS)
-                            delay(850L)
-                        }
-
-                        is AgentAction.OpenApp -> {
-                            val opened = service.openApp(action.appName)
-                            if (!opened) {
-                                history += "Note: could not find installed app matching '${action.appName}'."
-                                appendLog(
-                                    step = step,
-                                    thought = "برنامه «${action.appName}» پیدا نشد.",
-                                    actionSummary = "خطا در باز کردن برنامه",
-                                    isError = true
-                                )
-                            }
-                            delay(1300L)
-                        }
-
-                        is AgentAction.Wait -> {
-                            delay(action.ms)
-                        }
-
-                        is AgentAction.Done -> {
-                            finishRun(action.message, overlay)
-                            completed = true
-                            break
-                        }
-
-                        is AgentAction.Fail -> {
-                            finishRun("متوقف شد: ${action.reason}", overlay, isError = true)
-                            completed = true
-                            break
-                        }
+                    if (action is AgentAction.Done) {
+                        finishRun(action.message, overlay)
+                        completed = true
+                        break
                     }
+                    if (action is AgentAction.Fail) {
+                        finishRun("متوقف شد: ${action.reason}", overlay, isError = true)
+                        completed = true
+                        break
+                    }
+
+                    val isSubmission = guard.isSubmissionAction(action, currentSnapshot)
+                    val succeeded = executeAction(action, thought, service, overlay)
+
+                    val settledSnapshot = waitForUiSettle(
+                        service = service,
+                        includeScreenshot = config.sendScreenshot,
+                        action = action,
+                        isSubmission = isSubmission
+                    )
+
+                    val outcomeLine = guard.recordExecuted(
+                        action = action,
+                        before = currentSnapshot,
+                        after = settledSnapshot,
+                        succeeded = succeeded
+                    )
+                    history += "Step $step: $outcomeLine"
+                    if (!succeeded && action is AgentAction.OpenApp) {
+                        appendLog(
+                            step = step,
+                            thought = "برنامه «${action.appName}» پیدا نشد.",
+                            actionSummary = "خطا در باز کردن برنامه",
+                            isError = true
+                        )
+                    }
+
+                    currentSnapshot = settledSnapshot
                 }
 
                 if (!completed) {
@@ -223,7 +188,7 @@ object AgentController {
                         lastResult = "اجرا توسط کاربر متوقف شد."
                     )
                 }
-                overlay?.setAgentRunning(false, "متوقف شد")
+                overlay?.setAgentRunning(false, "")
                 overlay?.hideCursor()
             } catch (e: Exception) {
                 Log.e(TAG, "Agent run failed: ${e.message}", e)
@@ -243,7 +208,7 @@ object AgentController {
         activeJob?.cancel()
         activeJob = null
         val overlay = AgentAccessibilityService.instance?.overlayController
-        overlay?.setAgentRunning(false, "متوقف شد")
+        overlay?.setAgentRunning(false, "")
         overlay?.hideCursor()
         _state.update {
             if (it.isRunning) {
@@ -263,10 +228,97 @@ object AgentController {
         _state.update { it.copy(logs = emptyList(), lastResult = null, statusText = "آماده دریافت دستور") }
     }
 
+    private suspend fun executeAction(
+        action: AgentAction,
+        caption: String,
+        service: AgentAccessibilityService,
+        overlay: com.devqissy.mary.overlay.CursorOverlayController?
+    ): Boolean = when (action) {
+        is AgentAction.Tap -> {
+            overlay?.moveCursorAndRipple(action.x, action.y, caption)
+            service.performTap(action.x, action.y)
+        }
+
+        is AgentAction.LongPress -> {
+            overlay?.moveCursorAndRipple(action.x, action.y, caption)
+            service.performLongPress(action.x, action.y)
+        }
+
+        is AgentAction.Swipe -> {
+            var ok = false
+            coroutineScope {
+                val visual = async {
+                    overlay?.animateSwipeGesture(
+                        action.x1,
+                        action.y1,
+                        action.x2,
+                        action.y2,
+                        action.durationMs,
+                        caption
+                    )
+                }
+                val gesture = async {
+                    delay(220L)
+                    service.performSwipe(
+                        action.x1,
+                        action.y1,
+                        action.x2,
+                        action.y2,
+                        action.durationMs
+                    )
+                }
+                visual.await()
+                ok = gesture.await()
+            }
+            ok
+        }
+
+        is AgentAction.Type -> {
+            if (action.x != null && action.y != null) {
+                overlay?.moveCursorAndRipple(action.x, action.y, caption)
+            }
+            service.performType(action.text, action.x, action.y, action.submit)
+        }
+
+        AgentAction.Back -> service.performGlobal(AccessibilityService.GLOBAL_ACTION_BACK)
+        AgentAction.Home -> service.performGlobal(AccessibilityService.GLOBAL_ACTION_HOME)
+        AgentAction.Recents -> service.performGlobal(AccessibilityService.GLOBAL_ACTION_RECENTS)
+        is AgentAction.OpenApp -> service.openApp(action.appName)
+        is AgentAction.Wait -> {
+            delay(action.ms)
+            true
+        }
+
+        is AgentAction.Done, is AgentAction.Fail -> true
+    }
+
+    private suspend fun waitForUiSettle(
+        service: AgentAccessibilityService,
+        includeScreenshot: Boolean,
+        action: AgentAction,
+        isSubmission: Boolean
+    ): ScreenSnapshot {
+        val initialDelay = when {
+            isSubmission -> 1600L
+            action is AgentAction.OpenApp -> 1500L
+            action is AgentAction.Wait -> 200L
+            action is AgentAction.Type -> 850L
+            else -> 1000L
+        }
+        delay(initialDelay)
+
+        var snapshot = service.captureScreen(includeScreenshot = includeScreenshot)
+        if (isSubmission && snapshot.hasPendingSubmissionIndicator()) {
+            delay(1300L)
+            snapshot = service.captureScreen(includeScreenshot = includeScreenshot)
+        }
+        return snapshot
+    }
+
     private suspend fun requestWithRetry(
         config: com.devqissy.mary.model.ApiConfig,
         goal: String,
-        snapshot: com.devqissy.mary.model.ScreenSnapshot,
+        snapshot: ScreenSnapshot,
         history: List<String>
     ) = try {
         llmClient.requestNextAction(config, goal, snapshot, history)
