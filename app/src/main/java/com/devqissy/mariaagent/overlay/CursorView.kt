@@ -7,21 +7,43 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
-import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
 import android.graphics.RectF
+import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.animation.DecelerateInterpolator
 import android.view.animation.PathInterpolator
+import androidx.core.content.ContextCompat
+import com.devqissy.mariaagent.R
 import kotlin.math.hypot
+import kotlin.math.roundToInt
 
 class CursorView(context: Context) : View(context) {
 
     private val density = context.resources.displayMetrics.density
 
-    private var cursorX = 360f
-    private var cursorY = 720f
+    private val cursorDrawable: Drawable? = ContextCompat
+        .getDrawable(context, R.drawable.cursor_icon_android_vector)
+        ?.mutate()
+
+    private val shadowDrawable: Drawable? = ContextCompat
+        .getDrawable(context, R.drawable.cursor_icon_android_vector)
+        ?.constantState
+        ?.newDrawable()
+        ?.mutate()
+        ?.apply {
+            colorFilter = PorterDuffColorFilter(Color.argb(175, 15, 23, 42), PorterDuff.Mode.SRC_IN)
+        }
+
+    var cursorX: Float = 360f
+        private set
+    var cursorY: Float = 720f
+        private set
+
     private var cursorVisible = false
     private var statusLabel = ""
+    private var showStopIndicator = false
 
     private var rippleProgress = -1f
     private var rippleX = 0f
@@ -39,24 +61,12 @@ class CursorView(context: Context) : View(context) {
     private var trailFadeAnimator: ValueAnimator? = null
     private var pulseAnimator: ValueAnimator? = null
 
-    private val arrowPath = Path()
-    private val badgeRect = RectF()
+    private val capsuleRect = RectF()
+    private val lastCapsuleBounds = RectF()
 
     private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.argb(70, 56, 189, 248)
         style = Paint.Style.FILL
-    }
-
-    private val pointerFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(37, 99, 235)
-        style = Paint.Style.FILL
-    }
-
-    private val pointerStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE
-        style = Paint.Style.STROKE
-        strokeWidth = 2.2f * density
-        strokeJoin = Paint.Join.ROUND
     }
 
     private val ripplePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -72,27 +82,37 @@ class CursorView(context: Context) : View(context) {
         strokeCap = Paint.Cap.ROUND
     }
 
-    private val badgeBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(225, 15, 23, 42)
+    private val capsuleBgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(232, 15, 23, 42)
         style = Paint.Style.FILL
     }
 
-    private val badgeBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(180, 56, 189, 248)
+    private val capsuleBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.argb(195, 56, 189, 248)
         style = Paint.Style.STROKE
-        strokeWidth = 1.2f * density
+        strokeWidth = 1.15f * density
     }
 
-    private val badgeTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+
+    private val capsuleTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
-        textSize = 12f * density
+        textSize = 11.5f * density
     }
 
-    fun show(initialX: Float? = null, initialY: Float? = null, label: String = "") {
+    fun show(
+        initialX: Float? = null,
+        initialY: Float? = null,
+        label: String = "",
+        running: Boolean = true
+    ) {
         if (initialX != null) cursorX = initialX
         if (initialY != null) cursorY = initialY
         cursorVisible = true
         statusLabel = label
+        showStopIndicator = running
         invalidate()
     }
 
@@ -103,15 +123,20 @@ class CursorView(context: Context) : View(context) {
         setThinking(false)
         cursorVisible = false
         statusLabel = ""
+        showStopIndicator = false
         trailAlpha = 0f
         rippleProgress = -1f
+        lastCapsuleBounds.setEmpty()
         invalidate()
     }
 
-    fun setLabel(label: String) {
+    fun setLabel(label: String, running: Boolean = showStopIndicator) {
         statusLabel = label
+        showStopIndicator = running
         if (cursorVisible) invalidate()
     }
+
+    fun getCapsuleBounds(): RectF = RectF(lastCapsuleBounds)
 
     fun setThinking(thinking: Boolean) {
         if (isThinking == thinking) return
@@ -119,7 +144,7 @@ class CursorView(context: Context) : View(context) {
         pulseAnimator?.cancel()
         if (thinking) {
             pulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 950L
+                duration = 900L
                 repeatCount = ValueAnimator.INFINITE
                 repeatMode = ValueAnimator.REVERSE
                 addUpdateListener {
@@ -252,59 +277,85 @@ class CursorView(context: Context) : View(context) {
             canvas.drawCircle(rippleX, rippleY, radius, ripplePaint)
         }
 
-        val haloRadius = (12f + if (isThinking) thinkingPhase * 10f else 0f) * density
-        haloPaint.alpha = if (isThinking) (50 + thinkingPhase * 90).toInt() else 55
-        canvas.drawCircle(cursorX + 4f * density, cursorY + 6f * density, haloRadius, haloPaint)
-
-        drawPointerArrow(canvas, cursorX, cursorY)
+        val haloRadius = (13f + if (isThinking) thinkingPhase * 10f else 0f) * density
+        haloPaint.alpha = if (isThinking) (55 + thinkingPhase * 95).toInt() else 55
+        canvas.drawCircle(cursorX + 6f * density, cursorY + 7f * density, haloRadius, haloPaint)
 
         if (statusLabel.isNotBlank()) {
-            drawStatusBadge(canvas)
+            drawTopCapsule(canvas)
+        } else {
+            lastCapsuleBounds.setEmpty()
+        }
+
+        drawVectorCursor(canvas, cursorX, cursorY)
+    }
+
+    private fun drawVectorCursor(canvas: Canvas, tipX: Float, tipY: Float) {
+        val sizePx = (CURSOR_SIZE_DP * density).roundToInt()
+        val left = (tipX - sizePx * TIP_FRACTION_X).roundToInt()
+        val top = (tipY - sizePx * TIP_FRACTION_Y).roundToInt()
+
+        val shadowShiftX = (1.5f * density).roundToInt()
+        val shadowShiftY = (2f * density).roundToInt()
+        shadowDrawable?.let { d ->
+            d.setBounds(
+                left + shadowShiftX,
+                top + shadowShiftY,
+                left + sizePx + shadowShiftX,
+                top + sizePx + shadowShiftY
+            )
+            d.draw(canvas)
+        }
+
+        cursorDrawable?.let { d ->
+            d.setBounds(left, top, left + sizePx, top + sizePx)
+            d.draw(canvas)
         }
     }
 
-    private fun drawPointerArrow(canvas: Canvas, x: Float, y: Float) {
-        val s = 1.15f * density
-        arrowPath.reset()
-        arrowPath.moveTo(x, y)
-        arrowPath.lineTo(x, y + 24f * s)
-        arrowPath.lineTo(x + 6.5f * s, y + 18.5f * s)
-        arrowPath.lineTo(x + 11.5f * s, y + 27.5f * s)
-        arrowPath.lineTo(x + 15.5f * s, y + 25.5f * s)
-        arrowPath.lineTo(x + 10.5f * s, y + 16.5f * s)
-        arrowPath.lineTo(x + 18.5f * s, y + 16.5f * s)
-        arrowPath.close()
-
-        canvas.drawPath(arrowPath, pointerFillPaint)
-        canvas.drawPath(arrowPath, pointerStrokePaint)
-    }
-
-    private fun drawStatusBadge(canvas: Canvas) {
-        val text = if (statusLabel.length > 36) statusLabel.take(35) + "…" else statusLabel
+    private fun drawTopCapsule(canvas: Canvas) {
+        val trimmed = if (statusLabel.length > 34) statusLabel.take(33) + "…" else statusLabel
         val padH = 10f * density
-        val padV = 6f * density
-        val textW = badgeTextPaint.measureText(text)
-        val fm = badgeTextPaint.fontMetrics
+        val padV = 5f * density
+        val dotRadius = 3.5f * density
+        val dotGap = 6f * density
+
+        val textW = capsuleTextPaint.measureText(trimmed)
+        val fm = capsuleTextPaint.fontMetrics
         val textH = fm.descent - fm.ascent
 
-        val boxW = textW + padH * 2
+        val dotSpace = dotRadius * 2 + dotGap
+        val boxW = textW + dotSpace + padH * 2
         val boxH = textH + padV * 2
 
-        val preferredLeft = cursorX + 20f * density
-        val left = if (preferredLeft + boxW > width - 12f * density) {
-            (cursorX - boxW - 10f * density).coerceAtLeast(12f * density)
-        } else {
-            preferredLeft
-        }
-        val top = (cursorY + 24f * density).coerceAtMost(height - boxH - 16f * density)
-            .coerceAtLeast(16f * density)
+        val margin = 10f * density
+        val maxLeft = (width - boxW - margin).coerceAtLeast(margin)
+        val left = (cursorX - boxW / 2f).coerceIn(margin, maxLeft)
+        val top = (cursorY - boxH - 8f * density).coerceAtLeast(16f * density)
 
-        badgeRect.set(left, top, left + boxW, top + boxH)
-        val radius = 12f * density
-        canvas.drawRoundRect(badgeRect, radius, radius, badgeBgPaint)
-        canvas.drawRoundRect(badgeRect, radius, radius, badgeBorderPaint)
+        capsuleRect.set(left, top, left + boxW, top + boxH)
+        lastCapsuleBounds.set(capsuleRect)
+
+        val radius = boxH / 2f
+        canvas.drawRoundRect(capsuleRect, radius, radius, capsuleBgPaint)
+        canvas.drawRoundRect(capsuleRect, radius, radius, capsuleBorderPaint)
+
+        dotPaint.color = when {
+            showStopIndicator -> Color.rgb(239, 68, 68)
+            isThinking -> Color.rgb(56, 189, 248)
+            else -> Color.rgb(34, 197, 94)
+        }
+        val dotCx = left + boxW - padH - dotRadius
+        val dotCy = top + boxH / 2f
+        canvas.drawCircle(dotCx, dotCy, dotRadius, dotPaint)
 
         val baseline = top + padV - fm.ascent
-        canvas.drawText(text, left + padH, baseline, badgeTextPaint)
+        canvas.drawText(trimmed, left + padH, baseline, capsuleTextPaint)
+    }
+
+    companion object {
+        const val CURSOR_SIZE_DP = 32f
+        const val TIP_FRACTION_X = 2.6f / 24f
+        const val TIP_FRACTION_Y = 3.2f / 24f
     }
 }
