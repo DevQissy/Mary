@@ -256,6 +256,7 @@ class CommandPromptActivity : ComponentActivity() {
 
     override fun onDestroy() {
         voiceManager?.stop()
+        WakeWordService.resumeIfRunning(applicationContext)
         super.onDestroy()
     }
 
@@ -282,6 +283,7 @@ class CommandPromptActivity : ComponentActivity() {
     }
 
     private fun beginListening() {
+        WakeWordService.pauseIfRunning(applicationContext)
         voiceStatus = "در حال گوش دادن... صحبت کنید"
         isErrorStatus = false
         isListening = true

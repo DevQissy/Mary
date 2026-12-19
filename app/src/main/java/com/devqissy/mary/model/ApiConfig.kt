@@ -19,9 +19,31 @@ data class ApiConfig(
     val baseUrl: String = "https://openrouter.ai/api/v1",
     val sendScreenshot: Boolean = false,
     val maxSteps: Int = 15,
-    val showFloatingButton: Boolean = true
+    val showFloatingButton: Boolean = true,
+    val wakeWordEnabled: Boolean = false,
+    val picovoiceAccessKey: String = "",
+    val wakeWordBuiltIn: String = "JARVIS",
+    val wakeWordCustomPath: String = "",
+    val wakeWordCustomName: String = "",
+    val wakeWordSensitivity: Float = 0.65f
 ) {
+    val activeWakeWordLabel: String
+        get() = if (wakeWordCustomPath.isNotBlank() && wakeWordCustomName.isNotBlank()) {
+            wakeWordCustomName.removeSuffix(".ppn")
+        } else {
+            builtInWakeWords.firstOrNull { it.first == wakeWordBuiltIn }?.second ?: wakeWordBuiltIn
+        }
+
     companion object {
+        val builtInWakeWords = listOf(
+            "JARVIS" to "Jarvis",
+            "HEY_SIRI" to "Hey Siri",
+            "COMPUTER" to "Computer",
+            "ALEXA" to "Alexa",
+            "PORCUPINE" to "Porcupine",
+            "PICOVOICE" to "Picovoice"
+        )
+
         val presets = listOf(
             ApiPreset(
                 label = "Gemini 2.5 Flash",
