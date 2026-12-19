@@ -1,0 +1,371 @@
+package com.devqissy.mariaagent.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.devqissy.mariaagent.model.AgentState
+import com.devqissy.mariaagent.model.AgentStepLog
+import com.devqissy.mariaagent.model.ApiConfig
+
+private val sampleCommands = listOf(
+    "تنظیمات را باز کن",
+    "ماشین حساب را باز کن و 25 ضربدر 4 را حساب کن",
+    "کروم را باز کن و آب و هوای تهران را جستجو کن"
+)
+
+@Composable
+fun AgentScreen(
+    agentState: AgentState,
+    config: ApiConfig,
+    isAccessibilityEnabled: Boolean,
+    onOpenAccessibilitySettings: () -> Unit,
+    onOpenApiSettings: () -> Unit,
+    onToggleFloatingDock: (Boolean) -> Unit,
+    onRunCommand: (String) -> Unit,
+    onStop: () -> Unit,
+    onClearLogs: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var command by rememberSaveable { mutableStateOf("") }
+    val hasApiKey = config.apiKey.isNotBlank()
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        item {
+            StatusCard(
+                isAccessibilityEnabled = isAccessibilityEnabled,
+                hasApiKey = hasApiKey,
+                modelName = config.model,
+                showFloatingDock = config.showFloatingButton,
+                onOpenAccessibilitySettings = onOpenAccessibilitySettings,
+                onOpenApiSettings = onOpenApiSettings,
+                onToggleFloatingDock = onToggleFloatingDock
+            )
+        }
+
+        item {
+            CommandCard(
+                command = command,
+                onCommandChange = { command = it },
+                isRunning = agentState.isRunning,
+                canRun = isAccessibilityEnabled && hasApiKey && command.isNotBlank(),
+                statusText = agentState.statusText,
+                onRun = { onRunCommand(command) },
+                onStop = onStop
+            )
+        }
+
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "گزارش اجرای ایجنت",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (agentState.logs.isNotEmpty() && !agentState.isRunning) {
+                    TextButton(onClick = onClearLogs) {
+                        Text("پاک کردن")
+                    }
+                }
+            }
+        }
+
+        if (agentState.logs.isEmpty()) {
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                    )
+                ) {
+                    Text(
+                        text = "هنوز دستوری اجرا نشده است. پس از فعال‌سازی سرویس دسترسی‌پذیری و وارد کردن کلید API، می‌توانید دستور را همین‌جا یا از دکمه شناور روی هر برنامه اجرا کنید.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp)
+                    )
+                }
+            }
+        } else {
+            items(agentState.logs.reversed(), key = { "${it.step}-${it.timestamp}" }) { log ->
+                StepLogCard(log = log)
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusCard(
+    isAccessibilityEnabled: Boolean,
+    hasApiKey: Boolean,
+    modelName: String,
+    showFloatingDock: Boolean,
+    onOpenAccessibilitySettings: () -> Unit,
+    onOpenApiSettings: () -> Unit,
+    onToggleFloatingDock: (Boolean) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "وضعیت آماده به کار",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            StatusRow(
+                label = "سرویس دسترسی‌پذیری و موسواره",
+                value = if (isAccessibilityEnabled) "فعال" else "غیرفعال",
+                isOk = isAccessibilityEnabled,
+                actionLabel = if (isAccessibilityEnabled) "تنظیمات" else "فعال‌سازی",
+                onAction = onOpenAccessibilitySettings
+            )
+
+            HorizontalDivider()
+
+            StatusRow(
+                label = "اتصال مدل هوش مصنوعی",
+                value = if (hasApiKey) modelName else "کلید API وارد نشده",
+                isOk = hasApiKey,
+                actionLabel = "تنظیم API",
+                onAction = onOpenApiSettings
+            )
+
+            HorizontalDivider()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "دکمه شناور روی برنامه‌ها",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Text(
+                        text = "ارسال دستور و توقف سریع از روی هر صفحه",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = showFloatingDock,
+                    onCheckedChange = onToggleFloatingDock
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusRow(
+    label: String,
+    value: String,
+    isOk: Boolean,
+    actionLabel: String,
+    onAction: () -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .clip(CircleShape)
+                    .background(if (isOk) Color(0xFF22C55E) else Color(0xFFEF4444))
+            )
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = value,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        Spacer(Modifier.width(8.dp))
+        FilledTonalButton(
+            onClick = onAction,
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+        ) {
+            Text(actionLabel, style = MaterialTheme.typography.labelMedium)
+        }
+    }
+}
+
+@Composable
+private fun CommandCard(
+    command: String,
+    onCommandChange: (String) -> Unit,
+    isRunning: Boolean,
+    canRun: Boolean,
+    statusText: String,
+    onRun: () -> Unit,
+    onStop: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "دستور به ایجنت",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+
+            OutlinedTextField(
+                value = command,
+                onValueChange = onCommandChange,
+                enabled = !isRunning,
+                modifier = Modifier.fillMaxWidth(),
+                minLines = 2,
+                maxLines = 4,
+                placeholder = { Text("مثلاً: تنظیمات را باز کن و حالت تاریک را بررسی کن") },
+                shape = RoundedCornerShape(12.dp)
+            )
+
+            LazyRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(sampleCommands) { sample ->
+                    SuggestionChip(
+                        onClick = { if (!isRunning) onCommandChange(sample) },
+                        label = { Text(sample, style = MaterialTheme.typography.labelMedium) }
+                    )
+                }
+            }
+
+            if (isRunning) {
+                Button(
+                    onClick = onStop,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    )
+                ) {
+                    Text("توقف ایجنت")
+                }
+            } else {
+                Button(
+                    onClick = onRun,
+                    enabled = canRun,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("اجرا با موسواره")
+                }
+            }
+
+            Text(
+                text = "وضعیت: $statusText",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun StepLogCard(log: AgentStepLog) {
+    val containerColor = if (log.isError) {
+        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+    } else {
+        MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = "مرحله ${log.step} • ${log.actionSummary}",
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = if (log.isError) {
+                    MaterialTheme.colorScheme.onErrorContainer
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
+            )
+            if (log.thought.isNotBlank() && log.thought != log.actionSummary) {
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = log.thought,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+        }
+    }
+}
