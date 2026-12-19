@@ -1,21 +1,22 @@
-MIT License
+ALL RIGHTS RESERVED — VIEW-ONLY SHOWCASE LICENSE
 
-Copyright (c) 2026 Dev Qissy
+Copyright (c) 2026 Dev Qissy. All Rights Reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This repository, including all source code, architecture, UI designs, icons,
+assets, documentation, and compiled binaries, is made publicly visible strictly
+for demonstration, showcase, and portfolio viewing purposes only.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+STRICT PROHIBITIONS:
+Under NO circumstances is any individual, organization, or automated system
+granted permission to:
+  1. Copy, reproduce, or extract any portion of the source code or assets.
+  2. Modify, adapt, translate, reverse-engineer, or create derivative works.
+  3. Distribute, publish, sublicense, sell, or include any part of this project
+     in personal, academic, open-source, or commercial software.
+  4. Use the source code for training, fine-tuning, or feeding into third-party
+     code-generation datasets.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+Viewing this repository on GitHub and installing the official APK published by
+the author under GitHub Releases for personal evaluation are the ONLY permitted
+uses. Any other use requires explicit prior written permission from the
+copyright holder (Dev Qissy).

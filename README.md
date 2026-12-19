@@ -2,29 +2,43 @@
 
 # Mary — Autonomous Android AI Agent
 
-**Control any Android app hands-free with an animated floating cursor, offline voice wake word, and free LLM APIs — no root required.**
+**Control any Android app hands-free with an animated floating cursor, 100% offline voice wake word, and multi-provider LLM APIs — no root required.**
 
+[![Latest Release](https://img.shields.io/github/v/release/DevQissy/Mary?label=Download%20APK&color=2457D6&logo=android&logoColor=white)](https://github.com/DevQissy/Mary/releases/latest)
 [![Platform](https://img.shields.io/badge/Android-7.0%2B%20(API%2024%2B)-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
 [![Wake Word](https://img.shields.io/badge/Wake%20Word-Vosk%20Offline-0EA5E9)](https://alphacephei.com/vosk/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-22C55E.svg)](LICENSE)
+[![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-DC2626)](LICENSE)
 
-English · [راهنمای فارسی](#-راهنمای-فارسی)
+[**Download Latest APK (Releases)**](https://github.com/DevQissy/Mary/releases/latest)
 
 </div>
 
 ---
 
-## Why Mary?
+## About
 
-Most mobile AI agents require ADB, a PC server, paid subscriptions, or root access. **Mary** runs **100% natively on your Android phone**:
+Most mobile AI agents require ADB, a PC host server, paid subscriptions, or root access. **Mary** runs **100% natively on Android**:
 
-- **Zero root & zero PC required** — operates directly via Android's `AccessibilityService` (`dispatchGesture` + live UI tree + optional Vision screenshots).
-- **Free LLM APIs out of the box** — connect your own free key from **Google Gemini**, **Groq**, or **OpenRouter**, or switch anytime to **DeepSeek**, **xAI Grok**, or **Anthropic Claude**.
-- **Visible agent cursor** — watch Mary glide across the screen, tap with ripple feedback, drag with swipe trails, and display concise live status in a borderless capsule right above the pointer.
-- **Keyless offline wake word** — powered by open-source **Vosk** (`vosk-android`), listening on-device with no internet or third-party license key required.
-- **Anti-spam ActionGuard** — verifies UI state transitions after every step and automatically blocks duplicate comment/message submissions.
+- **Zero root & zero PC required** — controls apps directly via Android's `AccessibilityService` (`dispatchGesture`, live UI tree inspection, and optional Vision screenshots).
+- **Free & flagship LLM APIs** — connect your own free key from **Google Gemini**, **Groq**, or **OpenRouter**, or switch anytime to **DeepSeek**, **xAI Grok**, or **Anthropic Claude**.
+- **Visible agent cursor** — watch Mary glide across the screen, tap with ripple feedback, swipe with drag trails, and display concise color-coded status in a borderless capsule above the pointer.
+- **Keyless offline wake word** — powered by **Vosk** (`vosk-android`), listening on-device with no internet or third-party wake-word license key required.
+- **Anti-spam ActionGuard** — verifies UI state transitions after every step and automatically blocks duplicate comment or message submissions.
+
+---
+
+## Download & Install
+
+Ready-to-install APK builds are published under [**GitHub Releases**](https://github.com/DevQissy/Mary/releases/latest):
+
+1. Download the latest APK from [**Releases (`v1`)**](https://github.com/DevQissy/Mary/releases/latest) and install it on your Android device (**Android 7.0+ / API 24+**, Android 11+ recommended for Vision mode).
+2. Open **Mary → Settings** (top-right gear icon), select a preset (e.g., **Gemini 2.5 Flash**), paste your API key, and tap **Test Connection**.
+   - Tap the **`?`** icon in the **AI Model Configuration** card for direct links to official provider consoles.
+3. On the main screen, tap **Screen Control** and enable **Mary — Smart Screen Control** in Android Accessibility Settings.
+   - *Android 13+ sideload note:* If Android restricts the Accessibility toggle, open **App Info → Mary → ⋮ (top right) → Allow restricted settings**.
+4. Issue a command via text, microphone, floating cursor, or enable **Offline Voice Wake Word**.
 
 ---
 
@@ -32,18 +46,18 @@ Most mobile AI agents require ADB, a PC server, paid subscriptions, or root acce
 
 | Category | Capabilities |
 |---|---|
-| **Autonomous UI Control** | `tap`, `long_press`, `swipe`, `type` (with IME submit), `open_app` (fuzzy English & Persian app matching), `back`, `home`, `recents`, `wait`, `done`, `fail` |
-| **Unified Floating Cursor** | Single draggable vector cursor (`TYPE_ACCESSIBILITY_OVERLAY`), smooth interpolated motion, tap ripples, swipe trails, auto-hiding top capsule, and Messenger-style bottom `×` dismiss zone |
-| **Voice-First UX** | Offline **Vosk** wake-word foreground service + Telegram-style animated audio waveform capsule right above the cursor + inline voice input inside the app |
-| **Multi-Provider LLM Engine** | Native REST clients for **Google Gemini**, **Anthropic Claude**, and **OpenAI-Compatible** endpoints (**Groq**, **OpenRouter**, **DeepSeek**, **xAI Grok**) with zero heavy networking SDKs |
-| **ActionGuard & State Diffing** | Detects empty hint fields (`isShowingHintText`), `selected`/`checked` states, `"Posting…"`/`"Sending…"` indicators, and blocks duplicate side-effect loops |
-| **Modern Material 3 UI** | Borderless tonal surfaces, Light/Dark + Dynamic Color, auto-saving settings, in-app API key guide with official links, and full **English (LTR)** + **Persian (RTL)** localization |
+| **Autonomous UI Control** | `tap`, `long_press`, `swipe`, `type` (with optional IME submit), `open_app` (fuzzy app launcher), `back`, `home`, `recents`, `wait`, `done`, `fail` |
+| **Unified Floating Cursor** | Single draggable vector cursor (`TYPE_ACCESSIBILITY_OVERLAY`), smooth interpolated motion, tap ripples, swipe trails, auto-hiding top status capsule, and bottom `×` drag-to-dismiss target |
+| **Voice-First UX** | Offline **Vosk** wake-word foreground service + compact animated audio-frequency capsule directly above the cursor + Telegram-style animated voice waveform inside the app composer |
+| **Multi-Provider LLM Engine** | Native REST clients for **Google Gemini**, **Anthropic Claude**, and **OpenAI-Compatible** hosts (**Groq**, **OpenRouter**, **DeepSeek**, **xAI Grok**) with zero heavy networking SDKs |
+| **ActionGuard & State Diffing** | Tracks empty hint inputs (`isShowingHintText`), `selected`/`checked` states, `"Posting…"`/`"Sending…"` indicators, and blocks duplicate side-effect loops |
+| **Material 3 Design** | Borderless tonal surfaces, Light/Dark + Dynamic Color, auto-saving settings, and English (primary) + Persian localization |
 
 ---
 
-## Architecture
+## System Architecture
 
-Mary follows a clean observe → reason → guard → act loop running on Kotlin coroutines inside the device:
+Mary executes an observe → reason → guard → act loop natively on-device using Kotlin coroutines:
 
 ```mermaid
 flowchart TD
@@ -63,36 +77,36 @@ flowchart TD
     Settle --> Controller
 ```
 
-### How Each Layer Works
+### Core Components
 
 1. **Perception (`ScreenReader.kt` & `ScreenSnapshot.kt`)**
-   - Walks the active application's `AccessibilityNodeInfo` hierarchy (ignoring Mary's own overlay), deduplicating nested wrappers and prioritizing editable, focused, selected, and bottom-bar elements (up to 120 nodes).
-   - Explicitly flags empty hint inputs (`hint="Add a comment..." (EMPTY)`) and `[selected]` / `[checked]` toggles so the LLM does not misread cleared inputs or toggle already-liked items.
+   - Traverses the active app's `AccessibilityNodeInfo` hierarchy (skipping Mary's own overlay), deduplicating nested wrappers and prioritizing editable, focused, selected, and bottom-bar interactive elements (up to 120 nodes).
+   - Flags empty hint fields (`hint="Add a comment..." (EMPTY)`) and `[selected]` / `[checked]` toggles so the model accurately detects cleared inputs and already-active toggles.
    - Optionally attaches a downscaled JPEG screenshot (`takeScreenshot`, Android 11+) for multimodal Vision models.
 
 2. **Reasoning (`LlmClient.kt` & `ActionParser.kt`)**
-   - Sends the user goal, compact UI tree, and verified outcome history to the configured LLM via standard `HttpURLConnection` (no Retrofit/OkHttp overhead).
-   - `ActionParser` safely extracts JSON even when wrapped in markdown fences or extra text, clamps coordinates to screen bounds, and resolves node-index references as fallback.
-   - Automatically retries once on HTTP `429` rate limits common on free API tiers.
+   - Sends the user goal, compact UI tree, and verified outcome history to the configured LLM via standard `HttpURLConnection`.
+   - `ActionParser` safely extracts JSON even if wrapped in markdown fences or extra text, clamps coordinates to screen bounds, and resolves node-index references as fallback.
+   - Automatically retries on HTTP `429` rate limits common on free API tiers.
 
 3. **Safety & Transition Verification (`ActionGuard.kt` & `AgentController.kt`)**
-   - Before executing an action, `ActionGuard` blocks repeated identical `Type` inputs or repeated `Post`/`Send` taps after a submission has already occurred.
-   - After every action, `AgentController` waits dynamically (longer for `Post`/`Send` submissions and `"Posting…"` indicators) and feeds a factual before/after transition summary back to the LLM (e.g., `input field cleared after submit — CONFIRMED SENT`).
+   - Blocks repeated identical `Type` inputs or repeated `Post`/`Send` taps once a submission has already occurred.
+   - Dynamically waits after submissions and `"Posting…"` indicators, then reports a factual before/after transition summary to the model (e.g., `input field cleared after submit — CONFIRMED SENT`).
 
-4. **Floating Cursor & Isolated Prompt (`CursorView.kt`, `CursorOverlayController.kt`, `CommandPromptActivity.kt`)**
-   - Uses `WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY` with a full-screen `FLAG_NOT_TOUCHABLE` canvas during execution so gestures dispatched via `dispatchGesture` are never intercepted by the cursor itself.
-   - Tapping the idle cursor opens `CommandPromptActivity` in an isolated task (`taskAffinity=""`, `launchMode="singleInstance"`, zero window transition animation), so it overlays the active app without bringing `MainActivity` to the foreground.
-   - Dragging the idle cursor onto the bottom `×` target hides it until summoned again by voice wake word or a new command.
+4. **Unified Floating Cursor & Isolated Prompt (`CursorView.kt`, `CursorOverlayController.kt`, `CommandPromptActivity.kt`)**
+   - Uses `WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY` with a non-touchable full-screen canvas during execution so `dispatchGesture` events are never blocked by the cursor.
+   - Tapping the idle cursor opens `CommandPromptActivity` in an isolated task (`taskAffinity=""`, `launchMode="singleInstance"`, zero transition animation), floating directly over the current app without bringing `MainActivity` to the front.
+   - Dragging the cursor onto the bottom `×` zone hides it from view while keeping offline wake-word listening active until summoned again.
 
 5. **Offline Voice Wake Word (`WakeWordService.kt` & `WakeWordMatcher.kt`)**
-   - Runs **Vosk** (`vosk-android:0.3.75`) inside a `FOREGROUND_SERVICE_TYPE_MICROPHONE` service using lightweight grammar spotting (`["هی مری", "مری", ..., "[unk]"]`) for low CPU usage and zero API cost.
-   - On detection, pauses Vosk to release the microphone, displays a compact animated audio-frequency capsule directly above the cursor, captures the spoken command with Android `SpeechRecognizer`, launches `AgentController`, and cleanly resumes wake-word listening.
+   - Runs **Vosk** (`vosk-android:0.3.75`) inside a `FOREGROUND_SERVICE_TYPE_MICROPHONE` service using lightweight grammar spotting for low CPU consumption and zero API cost.
+   - On wake-word detection, releases the microphone from Vosk, displays a compact animated audio-frequency capsule directly above the cursor, captures the command via Android `SpeechRecognizer`, launches `AgentController`, and cleanly resumes listening.
 
 ---
 
-## Supported AI Providers & Free Tiers
+## Supported AI Providers
 
-| Provider | Preset Model | Free Tier | Vision Support | Console |
+| Provider | Preset Model | Free Tier | Vision Support | Official Console |
 |---|---|---|:---:|---|
 | **Google Gemini** | `gemini-2.5-flash` / `gemini-2.5-flash-lite` | Yes | Yes | [aistudio.google.com](https://aistudio.google.com/) |
 | **Groq** | `llama-3.3-70b-versatile` | Yes | — | [console.groq.com](https://console.groq.com/) |
@@ -106,7 +120,7 @@ flowchart TD
 
 ## Action JSON Protocol
 
-At each step, the model returns a single JSON object:
+At each step, the model responds with a single JSON object:
 
 ```json
 {
@@ -119,56 +133,11 @@ At each step, the model returns a single JSON object:
 }
 ```
 
-Supported `action` values: `tap`, `long_press`, `swipe`, `type`, `open_app`, `back`, `home`, `recents`, `wait`, `done`, `fail`.
+Supported actions: `tap`, `long_press`, `swipe`, `type`, `open_app`, `back`, `home`, `recents`, `wait`, `done`, `fail`.
 
 ---
 
-## Getting Started (Build from Source)
-
-### Prerequisites
-- Android Studio (Narwhal / latest) with **Android SDK 37** & **JDK 11+**
-- An Android device or emulator running **Android 7.0+ (API 24+)** (Android 11+ recommended for Vision screenshots)
-
-### 1. Clone the repository
-```bash
-git clone https://github.com/DevQissy/Mary.git
-cd Mary
-```
-
-### 2. Download the Offline Vosk Model (for Wake Word)
-The offline Vosk speech model (~53 MB compressed) is excluded from git to keep the repository lightweight. Download and extract `vosk-model-small-fa-0.42` into `app/src/main/assets/vosk-model-fa/`:
-
-**Windows (PowerShell):**
-```powershell
-Invoke-WebRequest -Uri "https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip" -OutFile "$env:TEMP\vosk-fa.zip"
-Expand-Archive -Path "$env:TEMP\vosk-fa.zip" -DestinationPath "$env:TEMP\vosk-extract" -Force
-New-Item -ItemType Directory -Force -Path "app\src\main\assets" | Out-Null
-Move-Item "$env:TEMP\vosk-extract\vosk-model-small-fa-0.42" "app\src\main\assets\vosk-model-fa"
-```
-
-**macOS / Linux:**
-```bash
-curl -L -o /tmp/vosk-fa.zip https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip
-unzip /tmp/vosk-fa.zip -d /tmp/vosk-extract
-mkdir -p app/src/main/assets
-mv /tmp/vosk-extract/vosk-model-small-fa-0.42 app/src/main/assets/vosk-model-fa
-```
-
-### 3. Build & Run Tests
-```bash
-./gradlew testDebugUnitTest assembleDebug
-```
-
-### 4. Device Setup
-1. Install `app/build/outputs/apk/debug/app-debug.apk` on your phone.
-2. Open **Settings** (top-right icon), pick a free preset (e.g., **Gemini 2.5 Flash**), paste your API key, and tap **Test Connection**.
-3. On the main screen, tap **Screen Control** and enable **Mary — Smart Screen Control** in Android Accessibility Settings.
-   - *Android 13+ sideload note:* If Android restricts the Accessibility toggle, open **App Info → Mary → ⋮ (top right) → Allow restricted settings**.
-4. Give a command via text, microphone, floating cursor, or toggle **Offline Voice Wake Word** and say **"هی مری"**.
-
----
-
-## Project Structure
+## Project Overview
 
 ```text
 app/src/main/java/com/devqissy/mary/
@@ -198,7 +167,7 @@ app/src/main/java/com/devqissy/mary/
 └── voice/
     ├── CommandPromptActivity.kt     # Task-isolated translucent prompt overlay
     ├── VoiceInputManager.kt         # Android SpeechRecognizer wrapper
-    ├── WakeWordMatcher.kt           # Persian text normalization & Vosk grammar builder
+    ├── WakeWordMatcher.kt           # Text normalization & Vosk grammar builder
     └── WakeWordService.kt           # Foreground microphone service for offline Vosk
 ```
 
@@ -207,33 +176,18 @@ app/src/main/java/com/devqissy/mary/
 ## Privacy & Security
 
 - **Local-only credentials:** API keys are stored exclusively on your device in private `SharedPreferences` and sent only to the provider endpoint you configure.
-- **No intermediary server:** Mary talks directly from your phone to your chosen LLM API.
-- **Offline wake word:** Continuous wake-word listening runs 100% locally via Vosk; audio is never uploaded until the wake word triggers a command.
-- **Instant user override:** Tap the floating status capsule above the cursor or press **Stop Operation** at any moment to cancel execution immediately.
+- **No intermediary server:** Mary communicates directly from your phone to your chosen LLM API.
+- **Offline wake word:** Continuous wake-word listening runs 100% locally via Vosk.
+- **Instant user override:** Tap the status capsule above the cursor or press **Stop Operation** at any moment to cancel execution immediately.
 
 ---
 
-<details>
-<summary><h2>🇮🇷 راهنمای فارسی</h2></summary>
+## Terms & Copyright — All Rights Reserved
 
-**Mary** یک اپلیکیشن ایجنت هوشمند و متن‌باز برای اندروید است که بدون نیاز به روت یا کامپیوتر، با اتصال به API مدل‌های رایگان (مثل **Google Gemini**، **Groq** و **OpenRouter**) و مدل‌های پیشرفته (**DeepSeek**، **Grok** و **Claude**)، کنترل گوشی را با یک **موسواره شناور انیمیت‌شده** به دست می‌گیرد.
-
-### ویژگی‌های کلیدی
-- **کنترل کامل صفحه بدون روت**: کلیک، لمس طولانی، اسکرول، تایپ، باز کردن برنامه‌ها (با نام فارسی و انگلیسی) و کلیدهای سیستمی از طریق `AccessibilityService`.
-- **موسواره شناور یکپارچه**: نمایش زنده حرکت، موج کلیک و مسیر کشیدن؛ لمس برای باز کردن پنل فرمان روی برنامه فعلی (بدون سوییچ به صفحه اصلی اپ) و کشیدن روی دایره `×` پایین صفحه برای پنهان‌کردن موقت تا زمان صدا زدن.
-- **بیدارباش صوتی ۱۰۰٪ آفلاین و بدون کلید (Vosk)**: با گفتن «هی مری» یا «مری»، بدون نیاز به اینترنت و هیچ کلید لایسنسی، کپسول کوچک فرکانس صوتی بالای موسواره ظاهر می‌شود و فرمان شما را اجرا می‌کند.
-- **محافظ ضداسپم (`ActionGuard`)**: جلوگیری خودکار از ارسال تکراری کامنت یا پیام و تحلیل دقیق تغییر صفحه پس از هر مرحله.
-- **رابط کاربری Material 3 دوزبانه**: پشتیبانی از انگلیسی (پیش‌فرض) و فارسی (`values-fa`) با ذخیره خودکار تنظیمات.
-
-### راه‌اندازی سریع
-1. مخزن را کلون کنید و مدل آفلاین فارسی `vosk-model-small-fa-0.42` را در مسیر `app/src/main/assets/vosk-model-fa/` قرار دهید.
-2. پروژه را با Android Studio یا دستور `./gradlew assembleDebug` بیلد و نصب کنید.
-3. در بخش تنظیمات، کلید رایگان Google Gemini را وارد کرده و سرویس دسترسی‌پذیری **Mary** را فعال کنید.
-
-</details>
-
----
-
-## License
-
-Released under the [MIT License](LICENSE).
+> **IMPORTANT — SHOWCASE ONLY (NO COPYING OR REUSE PERMITTED)**
+>
+> **Copyright © 2026 Dev Qissy. All Rights Reserved.**
+>
+> This repository is published **strictly for demonstration and showcase purposes only**. Under **no circumstances** are you permitted to copy, clone for reuse, modify, distribute, fork for derivative works, sublicense, or use any part of this source code, design, or assets in any personal, educational, open-source, or commercial project without explicit prior written permission from the author.
+>
+> See [LICENSE](LICENSE) for full terms.
