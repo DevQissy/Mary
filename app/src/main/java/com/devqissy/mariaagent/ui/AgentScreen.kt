@@ -1,5 +1,9 @@
 package com.devqissy.mariaagent.ui
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,8 +26,11 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SuggestionChip
@@ -31,19 +38,26 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import com.devqissy.mariaagent.R
 import com.devqissy.mariaagent.model.AgentState
 import com.devqissy.mariaagent.model.AgentStepLog
 import com.devqissy.mariaagent.model.ApiConfig
+import com.devqissy.mariaagent.voice.VoiceInputManager
 
 private val sampleCommands = listOf(
     "تنظیمات را باز کن",
@@ -64,8 +78,64 @@ fun AgentScreen(
     onClearLogs: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val context = LocalContext.current
+    val voiceManager = remember(context) { VoiceInputManager(context) }
+
     var command by rememberSaveable { mutableStateOf("") }
+    var isListening by remember { mutableStateOf(false) }
+    var voiceFeedback by remember { mutableStateOf<String?>(null) }
     val hasApiKey = config.apiKey.isNotBlank()
+
+    DisposableEffect(voiceManager) {
+        onDispose { voiceManager.stop() }
+    }
+
+    fun startVoiceRecognition() {
+        voiceFeedback = "در حال گوش دادن... صحبت کنید"
+        isListening = true
+        voiceManager.startListening(
+            languageTag = "fa-IR",
+            onReady = { voiceFeedback = "صحبت کنید..." },
+            onPartial = { partial -> command = partial },
+            onResult = { finalText ->
+                isListening = false
+                command = finalText
+                voiceFeedback = null
+            },
+            onError = { err ->
+                isListening = false
+                voiceFeedback = err
+            }
+        )
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            startVoiceRecognition()
+        } else {
+            voiceFeedback = "برای دستور صوتی نیاز به دسترسی میکروفون است."
+        }
+    }
+
+    fun onToggleVoice() {
+        if (isListening) {
+            voiceManager.stop()
+            isListening = false
+            voiceFeedback = null
+            return
+        }
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            startVoiceRecognition()
+        } else {
+            micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -87,11 +157,23 @@ fun AgentScreen(
         item {
             CommandCard(
                 command = command,
-                onCommandChange = { command = it },
+                onCommandChange = {
+                    command = it
+                    if (voiceFeedback != null && !isListening) voiceFeedback = null
+                },
                 isRunning = agentState.isRunning,
+                isListening = isListening,
+                voiceFeedback = voiceFeedback,
                 canRun = isAccessibilityEnabled && hasApiKey && command.isNotBlank(),
                 statusText = agentState.statusText,
-                onRun = { onRunCommand(command) },
+                onToggleVoice = { onToggleVoice() },
+                onRun = {
+                    if (isListening) {
+                        voiceManager.stop()
+                        isListening = false
+                    }
+                    onRunCommand(command)
+                },
                 onStop = onStop
             )
         }
@@ -124,7 +206,7 @@ fun AgentScreen(
                     )
                 ) {
                     Text(
-                        text = "هنوز دستوری اجرا نشده است. پس از فعال‌سازی سرویس دسترسی‌پذیری و وارد کردن کلید API، می‌توانید دستور را همین‌جا یا از دکمه شناور روی هر برنامه اجرا کنید.",
+                        text = "هنوز دستوری اجرا نشده است. روی موسواره شناور بزنید تا دستور متنی/صوتی بدهید، یا آن را نگه دارید تا مستقیم با صدا فرمان دهید.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(16.dp)
@@ -190,12 +272,12 @@ private fun StatusCard(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "دکمه شناور روی برنامه‌ها",
+                        text = "موسواره شناور روی برنامه‌ها",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
-                        text = "ارسال دستور و توقف سریع از روی هر صفحه",
+                        text = "لمس: دستور متنی/صوتی • نگه‌داشتن: فرمان صوتی فوری",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -261,8 +343,11 @@ private fun CommandCard(
     command: String,
     onCommandChange: (String) -> Unit,
     isRunning: Boolean,
+    isListening: Boolean,
+    voiceFeedback: String?,
     canRun: Boolean,
     statusText: String,
+    onToggleVoice: () -> Unit,
     onRun: () -> Unit,
     onStop: () -> Unit
 ) {
@@ -280,16 +365,53 @@ private fun CommandCard(
                 fontWeight = FontWeight.SemiBold
             )
 
-            OutlinedTextField(
-                value = command,
-                onValueChange = onCommandChange,
-                enabled = !isRunning,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                minLines = 2,
-                maxLines = 4,
-                placeholder = { Text("مثلاً: تنظیمات را باز کن و حالت تاریک را بررسی کن") },
-                shape = RoundedCornerShape(12.dp)
-            )
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = command,
+                    onValueChange = onCommandChange,
+                    enabled = !isRunning,
+                    modifier = Modifier.weight(1f),
+                    minLines = 2,
+                    maxLines = 4,
+                    placeholder = { Text("مثلاً: تنظیمات را باز کن یا دکمه میکروفون را بزنید") },
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                FilledIconButton(
+                    onClick = onToggleVoice,
+                    enabled = !isRunning,
+                    modifier = Modifier.size(48.dp),
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = if (isListening) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+                    )
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_mic),
+                        contentDescription = if (isListening) "توقف ضبط صدا" else "دستور صوتی",
+                        tint = Color.White
+                    )
+                }
+            }
+
+            if (!voiceFeedback.isNullOrBlank()) {
+                Text(
+                    text = voiceFeedback,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (isListening) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.error
+                    }
+                )
+            }
 
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
