@@ -13,11 +13,14 @@ import android.graphics.RectF
 import android.graphics.drawable.Drawable
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import android.view.animation.PathInterpolator
 import androidx.core.content.ContextCompat
 import com.devqissy.mary.R
+import kotlin.math.PI
 import kotlin.math.hypot
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 class CursorView(context: Context) : View(context) {
 
@@ -46,6 +49,9 @@ class CursorView(context: Context) : View(context) {
     private var renderedLabel = ""
     private var capsuleAlpha = 0f
     private var showStopIndicator = false
+    private var isVoiceListening = false
+    private var voiceWavePhase = 0f
+    private var voiceLevel = 0.55f
 
     private var rippleProgress = -1f
     private var rippleX = 0f
@@ -55,22 +61,16 @@ class CursorView(context: Context) : View(context) {
     private var trailStartY = 0f
     private var trailAlpha = 0f
 
-    private var thinkingPhase = 0f
     private var isThinking = false
 
     private var moveAnimator: ValueAnimator? = null
     private var rippleAnimator: ValueAnimator? = null
     private var trailFadeAnimator: ValueAnimator? = null
-    private var pulseAnimator: ValueAnimator? = null
     private var capsuleFadeAnimator: ValueAnimator? = null
+    private var voiceWaveAnimator: ValueAnimator? = null
 
     private val capsuleRect = RectF()
     private val lastCapsuleBounds = RectF()
-
-    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.argb(70, 56, 189, 248)
-        style = Paint.Style.FILL
-    }
 
     private val ripplePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.rgb(56, 189, 248)
@@ -91,6 +91,11 @@ class CursorView(context: Context) : View(context) {
     }
 
     private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+    }
+
+    private val waveBarPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(56, 189, 248)
         style = Paint.Style.FILL
     }
 
@@ -118,6 +123,7 @@ class CursorView(context: Context) : View(context) {
         rippleAnimator?.cancel()
         trailFadeAnimator?.cancel()
         capsuleFadeAnimator?.cancel()
+        setVoiceListening(false)
         setThinking(false)
         cursorVisible = false
         statusLabel = ""
@@ -130,20 +136,57 @@ class CursorView(context: Context) : View(context) {
         invalidate()
     }
 
+    fun setVoiceListening(listening: Boolean) {
+        if (isVoiceListening == listening) return
+        isVoiceListening = listening
+        voiceWaveAnimator?.cancel()
+        if (listening) {
+            cursorVisible = true
+            statusLabel = ""
+            renderedLabel = ""
+            voiceLevel = 0.55f
+            animateCapsuleAlpha(1f)
+            voiceWaveAnimator = ValueAnimator.ofFloat(0f, (2.0 * PI).toFloat()).apply {
+                duration = 950L
+                repeatCount = ValueAnimator.INFINITE
+                repeatMode = ValueAnimator.RESTART
+                interpolator = LinearInterpolator()
+                addUpdateListener {
+                    voiceWavePhase = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
+            }
+        } else {
+            voiceWavePhase = 0f
+            if (statusLabel.isBlank()) {
+                animateCapsuleAlpha(0f)
+            }
+            invalidate()
+        }
+    }
+
+    fun updateVoiceLevel(rmsDb: Float) {
+        if (!isVoiceListening) return
+        val normalized = ((rmsDb + 2f) / 12f).coerceIn(0.35f, 1f)
+        voiceLevel = voiceLevel * 0.65f + normalized * 0.35f
+    }
+
     fun setLabel(label: String, running: Boolean = showStopIndicator) {
         val trimmed = label.trim()
         statusLabel = trimmed
         showStopIndicator = running
         if (trimmed.isNotEmpty()) {
+            if (isVoiceListening) setVoiceListening(false)
             renderedLabel = trimmed
             animateCapsuleAlpha(1f)
-        } else {
+        } else if (!isVoiceListening) {
             animateCapsuleAlpha(0f)
         }
         if (cursorVisible) invalidate()
     }
 
-    fun getCapsuleBounds(): RectF = if (capsuleAlpha > 0.05f && statusLabel.isNotBlank()) {
+    fun getCapsuleBounds(): RectF = if (capsuleAlpha > 0.05f && (isVoiceListening || statusLabel.isNotBlank())) {
         RectF(lastCapsuleBounds)
     } else {
         RectF()
@@ -152,22 +195,7 @@ class CursorView(context: Context) : View(context) {
     fun setThinking(thinking: Boolean) {
         if (isThinking == thinking) return
         isThinking = thinking
-        pulseAnimator?.cancel()
-        if (thinking) {
-            pulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 900L
-                repeatCount = ValueAnimator.INFINITE
-                repeatMode = ValueAnimator.REVERSE
-                addUpdateListener {
-                    thinkingPhase = it.animatedValue as Float
-                    invalidate()
-                }
-                start()
-            }
-        } else {
-            thinkingPhase = 0f
-            invalidate()
-        }
+        invalidate()
     }
 
     fun animateMoveTo(targetX: Float, targetY: Float, onFinished: (() -> Unit)? = null) {
@@ -265,10 +293,10 @@ class CursorView(context: Context) : View(context) {
         if (capsuleAlpha == target && capsuleFadeAnimator?.isRunning != true) return
         capsuleFadeAnimator?.cancel()
         capsuleFadeAnimator = ValueAnimator.ofFloat(capsuleAlpha, target).apply {
-            duration = 180L
+            duration = 170L
             addUpdateListener {
                 capsuleAlpha = it.animatedValue as Float
-                if (capsuleAlpha <= 0.01f && statusLabel.isBlank()) {
+                if (capsuleAlpha <= 0.01f && statusLabel.isBlank() && !isVoiceListening) {
                     renderedLabel = ""
                     lastCapsuleBounds.setEmpty()
                 }
@@ -305,14 +333,10 @@ class CursorView(context: Context) : View(context) {
             canvas.drawCircle(rippleX, rippleY, radius, ripplePaint)
         }
 
-        val haloRadius = (13f + if (isThinking) thinkingPhase * 10f else 0f) * density
-        haloPaint.alpha = if (isThinking) (55 + thinkingPhase * 95).toInt() else 55
-        canvas.drawCircle(cursorX + 6f * density, cursorY + 7f * density, haloRadius, haloPaint)
-
-        if (capsuleAlpha > 0.01f && renderedLabel.isNotBlank()) {
-            drawTopCapsule(canvas)
-        } else {
-            lastCapsuleBounds.setEmpty()
+        when {
+            capsuleAlpha > 0.01f && isVoiceListening -> drawVoiceCapsule(canvas)
+            capsuleAlpha > 0.01f && renderedLabel.isNotBlank() -> drawTopCapsule(canvas)
+            else -> lastCapsuleBounds.setEmpty()
         }
 
         drawVectorCursor(canvas, cursorX, cursorY)
@@ -341,19 +365,65 @@ class CursorView(context: Context) : View(context) {
         }
     }
 
+    private fun drawVoiceCapsule(canvas: Canvas) {
+        val boxW = 108f * density
+        val boxH = 28f * density
+        val padH = 10f * density
+        val dotRadius = 3.5f * density
+        val dotGap = 7f * density
+
+        val margin = 10f * density
+        val maxLeft = (width - boxW - margin).coerceAtLeast(margin)
+        val left = (cursorX - boxW / 2f).coerceIn(margin, maxLeft)
+        val top = (cursorY - boxH - 8f * density).coerceAtLeast(16f * density)
+
+        capsuleRect.set(left, top, left + boxW, top + boxH)
+        lastCapsuleBounds.set(capsuleRect)
+
+        val radius = boxH / 2f
+        capsuleBgPaint.alpha = (232 * capsuleAlpha).roundToInt()
+        canvas.drawRoundRect(capsuleRect, radius, radius, capsuleBgPaint)
+
+        dotPaint.color = Color.rgb(239, 68, 68)
+        dotPaint.alpha = (255 * capsuleAlpha).roundToInt()
+        val dotCx = left + padH + dotRadius
+        val dotCy = top + boxH / 2f
+        canvas.drawCircle(dotCx, dotCy, dotRadius, dotPaint)
+
+        val waveStart = dotCx + dotRadius + dotGap
+        val waveEnd = left + boxW - padH
+        val waveWidth = (waveEnd - waveStart).coerceAtLeast(24f * density)
+        val barCount = 11
+        val slotW = waveWidth / barCount
+        val barW = (slotW * 0.5f).coerceAtLeast(2.2f * density)
+        val barR = barW / 2f
+        val maxBarH = boxH - 10f * density
+
+        for (i in 0 until barCount) {
+            val pos = i.toFloat() / (barCount - 1)
+            val envelope = sin(pos * PI).toFloat().coerceAtLeast(0.32f)
+            val w1 = sin(voiceWavePhase + i * 0.72f).toFloat()
+            val w2 = sin(voiceWavePhase * 1.6f - i * 0.48f).toFloat()
+            val amp = ((w1 * 0.6f + w2 * 0.4f) + 1f) / 2f
+            val h = (maxBarH * (0.24f + 0.76f * amp * envelope * voiceLevel)).coerceIn(barW, maxBarH)
+
+            val bx = waveStart + i * slotW + (slotW - barW) / 2f
+            val by = dotCy - h / 2f
+            waveBarPaint.alpha = ((150 + 105 * amp) * capsuleAlpha).roundToInt()
+            canvas.drawRoundRect(bx, by, bx + barW, by + h, barR, barR, waveBarPaint)
+        }
+    }
+
     private fun drawTopCapsule(canvas: Canvas) {
         val trimmed = if (renderedLabel.length > 36) renderedLabel.take(35) + "…" else renderedLabel
-        val padH = 11f * density
+        val padH = 12f * density
         val padV = 5.5f * density
-        val dotRadius = 3.5f * density
-        val dotGap = 6f * density
 
         val textW = capsuleTextPaint.measureText(trimmed)
         val fm = capsuleTextPaint.fontMetrics
         val textH = fm.descent - fm.ascent
 
-        val dotSpace = dotRadius * 2 + dotGap
-        val boxW = textW + dotSpace + padH * 2
+        val boxW = textW + padH * 2
         val boxH = textH + padV * 2
 
         val margin = 10f * density
@@ -368,16 +438,11 @@ class CursorView(context: Context) : View(context) {
         capsuleBgPaint.alpha = (232 * capsuleAlpha).roundToInt()
         canvas.drawRoundRect(capsuleRect, radius, radius, capsuleBgPaint)
 
-        dotPaint.color = when {
-            showStopIndicator -> Color.rgb(239, 68, 68)
+        capsuleTextPaint.color = when {
+            showStopIndicator -> Color.rgb(248, 113, 113)
             isThinking -> Color.rgb(56, 189, 248)
-            else -> Color.rgb(34, 197, 94)
+            else -> Color.rgb(74, 222, 128)
         }
-        dotPaint.alpha = (255 * capsuleAlpha).roundToInt()
-        val dotCx = left + boxW - padH - dotRadius
-        val dotCy = top + boxH / 2f
-        canvas.drawCircle(dotCx, dotCy, dotRadius, dotPaint)
-
         capsuleTextPaint.alpha = (255 * capsuleAlpha).roundToInt()
         val baseline = top + padV - fm.ascent
         canvas.drawText(trimmed, left + padH, baseline, capsuleTextPaint)

@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import com.devqissy.mary.R
 
 class VoiceInputManager(private val context: Context) {
 
@@ -14,14 +15,15 @@ class VoiceInputManager(private val context: Context) {
         private set
 
     fun startListening(
-        languageTag: String = "fa-IR",
+        languageTag: String = "en-US",
         onReady: () -> Unit = {},
+        onRmsChanged: (Float) -> Unit = {},
         onPartial: (String) -> Unit = {},
         onResult: (String) -> Unit,
         onError: (String) -> Unit
     ) {
         if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            onError("سرویس تشخیص گفتار اندروید روی این دستگاه در دسترس نیست.")
+            onError(context.getString(R.string.voice_unavailable))
             return
         }
 
@@ -37,7 +39,9 @@ class VoiceInputManager(private val context: Context) {
             }
 
             override fun onBeginningOfSpeech() = Unit
-            override fun onRmsChanged(rmsdB: Float) = Unit
+            override fun onRmsChanged(rmsdB: Float) {
+                onRmsChanged(rmsdB)
+            }
             override fun onBufferReceived(buffer: ByteArray?) = Unit
 
             override fun onEndOfSpeech() {
@@ -59,7 +63,7 @@ class VoiceInputManager(private val context: Context) {
                 if (text.isNotBlank()) {
                     onResult(text)
                 } else {
-                    onError("متنی از صدا تشخیص داده نشد.")
+                    onError(context.getString(R.string.voice_no_text))
                 }
             }
 
@@ -99,15 +103,15 @@ class VoiceInputManager(private val context: Context) {
     }
 
     private fun mapErrorMessage(code: Int): String = when (code) {
-        SpeechRecognizer.ERROR_AUDIO -> "خطا در ضبط صدا از میکروفون."
-        SpeechRecognizer.ERROR_CLIENT -> "تشخیص گفتار لغو شد."
-        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "دسترسی میکروفون داده نشده است."
+        SpeechRecognizer.ERROR_AUDIO -> context.getString(R.string.voice_err_audio)
+        SpeechRecognizer.ERROR_CLIENT -> context.getString(R.string.voice_err_client)
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> context.getString(R.string.voice_err_permission)
         SpeechRecognizer.ERROR_NETWORK,
-        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "خطای اتصال به اینترنت در تشخیص گفتار."
-        SpeechRecognizer.ERROR_NO_MATCH -> "صدایی تشخیص داده نشد، دوباره تلاش کنید."
-        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "موتور تشخیص گفتار مشغول است."
-        SpeechRecognizer.ERROR_SERVER -> "خطا از سمت سرویس تشخیص گفتار."
-        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "صدایی دریافت نشد."
-        else -> "خطا در تشخیص گفتار (کد $code)."
+        SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> context.getString(R.string.voice_err_network)
+        SpeechRecognizer.ERROR_NO_MATCH -> context.getString(R.string.voice_err_no_match)
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> context.getString(R.string.voice_err_busy)
+        SpeechRecognizer.ERROR_SERVER -> context.getString(R.string.voice_err_server)
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> context.getString(R.string.voice_err_timeout)
+        else -> context.getString(R.string.voice_err_generic, code)
     }
 }

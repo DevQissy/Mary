@@ -6,9 +6,11 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffColorFilter
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
@@ -19,12 +21,12 @@ import com.devqissy.mary.R
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import kotlin.math.abs
+import kotlin.math.hypot
 import kotlin.math.roundToInt
 
 class CursorOverlayController(
     private val context: Context,
     private val onPromptRequested: () -> Unit,
-    private val onVoiceRequested: () -> Unit,
     private val onStopRequested: () -> Unit
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -36,18 +38,27 @@ class CursorOverlayController(
     private var idleOverlay: FrameLayout? = null
     private var idleParams: WindowManager.LayoutParams? = null
 
+    private var dismissOverlay: FrameLayout? = null
+    private var dismissCircle: FrameLayout? = null
+    private var dismissCircleBg: GradientDrawable? = null
+    private var dismissHovered = false
+
     private var stopHitView: View? = null
     private var stopHitParams: WindowManager.LayoutParams? = null
 
     private var isRunning = false
+    private var isVoiceListening = false
     private var showWhenIdle = true
+    private var dismissedUntilSummoned = false
+    private var onVoiceCancel: (() -> Unit)? = null
 
     private var anchorX = dp(90)
     private var anchorY = dp(200)
-    private var pendingLongPress: Runnable? = null
+    private var pendingHoldTask: Runnable? = null
 
     fun attach(showFloatingCursor: Boolean) {
         showWhenIdle = showFloatingCursor
+        dismissedUntilSummoned = false
         runOnMain {
             attachActiveCursorLayer()
             if (showWhenIdle && !isRunning) {
@@ -58,11 +69,15 @@ class CursorOverlayController(
 
     fun setFloatingDockEnabled(enabled: Boolean) {
         showWhenIdle = enabled
+        if (enabled) {
+            dismissedUntilSummoned = false
+        }
         runOnMain {
-            if (isRunning) return@runOnMain
+            if (isRunning || isVoiceListening) return@runOnMain
             if (enabled) {
                 attachIdleCursor()
             } else {
+                detachDismissZone()
                 detachIdleCursor()
             }
         }
@@ -70,7 +85,8 @@ class CursorOverlayController(
 
     fun detach() {
         runOnMain {
-            cancelPendingLongPress()
+            cancelPendingHold()
+            detachDismissZone()
             detachStopHitTarget()
             detachIdleCursor()
             cursorView?.let { view ->
@@ -81,12 +97,67 @@ class CursorOverlayController(
         }
     }
 
-    fun showCursor(status: String = "") {
+    fun showVoiceListening(onCancel: () -> Unit) {
+        dismissedUntilSummoned = false
+        onVoiceCancel = onCancel
+        isVoiceListening = true
         runOnMain {
+            detachDismissZone()
             attachActiveCursorLayer()
             val (tipX, tipY) = currentIdleTipCoordinates()
             detachIdleCursor()
-            cursorView?.show(tipX, tipY, status, running = true)
+            cursorView?.show(tipX, tipY, "", running = false)
+            cursorView?.setVoiceListening(true)
+            cursorView?.post {
+                if (isVoiceListening) {
+                    syncCapsuleHitTarget(onTap = { onVoiceCancel?.invoke() })
+                }
+            }
+        }
+    }
+
+    fun updateVoiceRms(rmsDb: Float) {
+        if (!isVoiceListening) return
+        runOnMain {
+            cursorView?.updateVoiceLevel(rmsDb)
+        }
+    }
+
+    fun hideVoiceListening(keepActiveForAgent: Boolean = false) {
+        isVoiceListening = false
+        onVoiceCancel = null
+        runOnMain {
+            detachStopHitTarget()
+            cursorView?.setVoiceListening(false)
+            if (!keepActiveForAgent && !isRunning) {
+                cursorView?.let { view ->
+                    updateAnchorFromTip(view.cursorX, view.cursorY)
+                    view.hide()
+                }
+                if (showWhenIdle && !dismissedUntilSummoned) {
+                    attachIdleCursor()
+                }
+            }
+        }
+    }
+
+    fun showCursor(status: String = "") {
+        dismissedUntilSummoned = false
+        isVoiceListening = false
+        onVoiceCancel = null
+        runOnMain {
+            detachDismissZone()
+            attachActiveCursorLayer()
+            val view = cursorView
+            if (view != null && idleOverlay == null && view.cursorX > 0f && view.cursorY > 0f) {
+                view.setVoiceListening(false)
+                view.show(view.cursorX, view.cursorY, status, running = true)
+            } else {
+                val (tipX, tipY) = currentIdleTipCoordinates()
+                detachIdleCursor()
+                view?.setVoiceListening(false)
+                view?.show(tipX, tipY, status, running = true)
+            }
         }
     }
 
@@ -97,7 +168,7 @@ class CursorOverlayController(
                 updateAnchorFromTip(view.cursorX, view.cursorY)
                 view.hide()
             }
-            if (showWhenIdle && !isRunning) {
+            if (showWhenIdle && !isRunning && !dismissedUntilSummoned) {
                 attachIdleCursor()
             }
         }
@@ -107,6 +178,7 @@ class CursorOverlayController(
         isRunning = running
         runOnMain {
             if (running) {
+                detachDismissZone()
                 detachIdleCursor()
                 cursorView?.setLabel(status, running = true)
             } else {
@@ -124,9 +196,9 @@ class CursorOverlayController(
             }
             if (isRunning && thinking) {
                 cursorView?.post {
-                    if (isRunning) syncStopHitTargetToCapsule()
+                    if (isRunning) syncCapsuleHitTarget(onTap = onStopRequested)
                 }
-            } else if (!isRunning) {
+            } else if (!isRunning && !isVoiceListening) {
                 detachStopHitTarget()
             }
         }
@@ -259,9 +331,9 @@ class CursorOverlayController(
         var touchX = 0f
         var touchY = 0f
         var dragging = false
-        var longPressed = false
+        var heldForDismiss = false
 
-        container.setOnTouchListener { _, event ->
+        container.setOnTouchListener { view, event ->
             when (event.action) {
                 MotionEvent.ACTION_DOWN -> {
                     downX = params.x
@@ -269,37 +341,46 @@ class CursorOverlayController(
                     touchX = event.rawX
                     touchY = event.rawY
                     dragging = false
-                    longPressed = false
-                    cancelPendingLongPress()
+                    heldForDismiss = false
+                    cancelPendingHold()
                     val task = Runnable {
-                        if (!dragging && !isRunning) {
-                            longPressed = true
-                            onVoiceRequested()
+                        if (!isRunning && !isVoiceListening) {
+                            heldForDismiss = true
+                            showDismissZone()
                         }
                     }
-                    pendingLongPress = task
-                    mainHandler.postDelayed(task, 480L)
+                    pendingHoldTask = task
+                    mainHandler.postDelayed(task, 220L)
                     true
                 }
 
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - touchX).toInt()
                     val dy = (event.rawY - touchY).toInt()
-                    if (abs(dx) > dp(5) || abs(dy) > dp(5)) {
+                    if (!dragging && (abs(dx) > dp(5) || abs(dy) > dp(5))) {
                         dragging = true
-                        cancelPendingLongPress()
+                        cancelPendingHold()
+                        showDismissZone()
+                    }
+                    if (dragging) {
                         params.x = downX + dx
                         params.y = downY + dy
                         anchorX = params.x
                         anchorY = params.y
                         runCatching { windowManager.updateViewLayout(container, params) }
+                        updateDismissHover(event.rawX, event.rawY, view)
                     }
                     true
                 }
 
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    cancelPendingLongPress()
-                    if (event.action == MotionEvent.ACTION_UP && !dragging && !longPressed && !isRunning) {
+                    cancelPendingHold()
+                    val shouldDismiss = event.action == MotionEvent.ACTION_UP && dragging && dismissHovered
+                    detachDismissZone()
+                    if (shouldDismiss) {
+                        dismissedUntilSummoned = true
+                        detachIdleCursor()
+                    } else if (event.action == MotionEvent.ACTION_UP && !dragging && !heldForDismiss && !isRunning) {
                         onPromptRequested()
                     }
                     true
@@ -316,6 +397,97 @@ class CursorOverlayController(
         }
     }
 
+    private fun showDismissZone() {
+        if (dismissOverlay != null) return
+        dismissHovered = false
+
+        val circleSize = dp(58)
+        val circleBg = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.argb(225, 15, 23, 42))
+        }
+
+        val circle = FrameLayout(context).apply {
+            layoutParams = FrameLayout.LayoutParams(circleSize, circleSize, Gravity.CENTER)
+            background = circleBg
+            scaleX = 0.72f
+            scaleY = 0.72f
+            alpha = 0f
+        }
+
+        val closeIcon = ImageView(context).apply {
+            setImageResource(R.drawable.ic_close)
+            setColorFilter(Color.WHITE)
+            layoutParams = FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER)
+        }
+        circle.addView(closeIcon)
+
+        val wrapper = FrameLayout(context).apply {
+            layoutParams = FrameLayout.LayoutParams(dp(84), dp(84))
+            clipChildren = false
+            clipToPadding = false
+        }
+        wrapper.addView(circle)
+
+        val params = WindowManager.LayoutParams(
+            dp(84),
+            dp(84),
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            y = dp(48)
+        }
+
+        runCatching {
+            windowManager.addView(wrapper, params)
+            dismissOverlay = wrapper
+            dismissCircle = circle
+            dismissCircleBg = circleBg
+            circle.animate()
+                .alpha(1f)
+                .scaleX(1f)
+                .scaleY(1f)
+                .setDuration(160L)
+                .start()
+        }
+    }
+
+    private fun updateDismissHover(rawX: Float, rawY: Float, hapticSource: View) {
+        val target = dismissCircle ?: return
+        val loc = IntArray(2)
+        target.getLocationOnScreen(loc)
+        if (target.width == 0 || target.height == 0) return
+
+        val centerX = loc[0] + target.width / 2f
+        val centerY = loc[1] + target.height / 2f
+        val hovered = hypot(rawX - centerX, rawY - centerY) <= dp(70)
+        if (hovered == dismissHovered) return
+
+        dismissHovered = hovered
+        if (hovered) {
+            hapticSource.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            dismissCircleBg?.setColor(Color.argb(240, 220, 38, 38))
+            target.animate().scaleX(1.18f).scaleY(1.18f).setDuration(120L).start()
+        } else {
+            dismissCircleBg?.setColor(Color.argb(225, 15, 23, 42))
+            target.animate().scaleX(1f).scaleY(1f).setDuration(120L).start()
+        }
+    }
+
+    private fun detachDismissZone() {
+        dismissHovered = false
+        dismissOverlay?.let { view ->
+            runCatching { windowManager.removeViewImmediate(view) }
+        }
+        dismissOverlay = null
+        dismissCircle = null
+        dismissCircleBg = null
+    }
+
     private fun detachIdleCursor() {
         idleOverlay?.let { view ->
             runCatching { windowManager.removeViewImmediate(view) }
@@ -324,7 +496,7 @@ class CursorOverlayController(
         idleParams = null
     }
 
-    private fun syncStopHitTargetToCapsule() {
+    private fun syncCapsuleHitTarget(onTap: () -> Unit) {
         val view = cursorView ?: return
         val rect = view.getCapsuleBounds()
         if (rect.isEmpty) {
@@ -340,6 +512,7 @@ class CursorOverlayController(
         val existing = stopHitView
         val existingParams = stopHitParams
         if (existing != null && existingParams != null) {
+            existing.setOnClickListener { onTap() }
             existingParams.x = hitX
             existingParams.y = hitY
             existingParams.width = hitW
@@ -350,7 +523,7 @@ class CursorOverlayController(
 
         val hitTarget = View(context).apply {
             setBackgroundColor(Color.TRANSPARENT)
-            setOnClickListener { onStopRequested() }
+            setOnClickListener { onTap() }
         }
         val params = WindowManager.LayoutParams(
             hitW,
@@ -408,9 +581,9 @@ class CursorOverlayController(
             .coerceIn(dp(32), (dm.heightPixels - cursorSize - touchPad * 2).coerceAtLeast(dp(32)))
     }
 
-    private fun cancelPendingLongPress() {
-        pendingLongPress?.let { mainHandler.removeCallbacks(it) }
-        pendingLongPress = null
+    private fun cancelPendingHold() {
+        pendingHoldTask?.let { mainHandler.removeCallbacks(it) }
+        pendingHoldTask = null
     }
 
     private fun runOnMain(block: () -> Unit) {

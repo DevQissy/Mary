@@ -42,11 +42,8 @@ class AgentAccessibilityService : AccessibilityService() {
             onPromptRequested = {
                 launchCommandPrompt(startVoice = false)
             },
-            onVoiceRequested = {
-                launchCommandPrompt(startVoice = true)
-            },
             onStopRequested = {
-                AgentController.stop()
+                AgentController.stop(applicationContext)
             }
         ).also {
             it.attach(showFloatingCursor = settings.showFloatingButton)
@@ -58,7 +55,7 @@ class AgentAccessibilityService : AccessibilityService() {
     }
 
     override fun onInterrupt() {
-        AgentController.stop()
+        AgentController.stop(applicationContext)
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
@@ -72,7 +69,7 @@ class AgentAccessibilityService : AccessibilityService() {
     }
 
     private fun cleanup() {
-        AgentController.stop()
+        AgentController.stop(applicationContext)
         overlayController?.detach()
         overlayController = null
         if (instance === this) {

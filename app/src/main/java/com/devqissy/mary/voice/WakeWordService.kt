@@ -23,7 +23,9 @@ import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import com.devqissy.mary.MainActivity
 import com.devqissy.mary.R
+import com.devqissy.mary.agent.AgentController
 import com.devqissy.mary.data.SettingsStore
+import com.devqissy.mary.service.AgentAccessibilityService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -41,6 +43,7 @@ import org.vosk.Recognizer
 import org.vosk.android.RecognitionListener
 import org.vosk.android.SpeechService
 import java.io.File
+import java.util.Locale
 
 data class WakeWordState(
     val isRunning: Boolean = false,
@@ -58,6 +61,7 @@ class WakeWordService : Service() {
     private var initJob: Job? = null
     private var model: Model? = null
     private var speechService: SpeechService? = null
+    private var commandVoiceManager: VoiceInputManager? = null
     private var currentPhrase = "هی مری"
     private var resumeTask: Runnable? = null
     private var lastTriggerRealtimeMs = 0L
@@ -90,6 +94,7 @@ class WakeWordService : Service() {
 
     override fun onDestroy() {
         cancelPendingResume()
+        stopCommandVoiceCapture(hideOverlay = true)
         initJob?.cancel()
         releaseSpeechService()
         releaseModel()
@@ -104,7 +109,7 @@ class WakeWordService : Service() {
             Manifest.permission.RECORD_AUDIO
         ) == PackageManager.PERMISSION_GRANTED
         if (!granted) {
-            failAndStop("دسترسی میکروفون داده نشده است.")
+            failAndStop(getString(R.string.wake_err_mic_denied))
             return
         }
 
@@ -126,7 +131,7 @@ class WakeWordService : Service() {
             }
         } catch (e: Exception) {
             Log.e(TAG, "Failed to start foreground microphone service", e)
-            failAndStop("امکان اجرای سرویس میکروفون در پس‌زمینه نبود: ${e.message}")
+            failAndStop(getString(R.string.wake_err_fg_failed, e.message.orEmpty()))
             return
         }
 
@@ -160,7 +165,7 @@ class WakeWordService : Service() {
                 Log.d(TAG, "Vosk offline wake-word listening started ($currentPhrase)")
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to initialize Vosk wake word", e)
-                failAndStop("خطا در راه‌اندازی موتور آفلاین Vosk: ${e.message}")
+                failAndStop(getString(R.string.wake_err_vosk_init, e.message.orEmpty()))
             }
         }
     }
@@ -216,11 +221,50 @@ class WakeWordService : Service() {
         Log.d(TAG, "Wake word detected: $currentPhrase")
         pauseDetector()
         playWakeTone()
-        runCatching {
-            startActivity(CommandPromptActivity.createIntent(this, startVoice = true))
-        }.onFailure { err ->
-            Log.e(TAG, "Failed to launch voice prompt after wake word", err)
-            scheduleResume()
+
+        val overlay = AgentAccessibilityService.instance?.overlayController
+        if (overlay != null) {
+            overlay.showVoiceListening {
+                stopCommandVoiceCapture(hideOverlay = true)
+                scheduleResume()
+            }
+            mainHandler.postDelayed({ startInlineCommandVoiceCapture() }, 180L)
+        } else {
+            runCatching {
+                startActivity(CommandPromptActivity.createIntent(this, startVoice = true))
+            }.onFailure { err ->
+                Log.e(TAG, "Failed to launch voice prompt after wake word", err)
+                scheduleResume()
+            }
+        }
+    }
+
+    private fun startInlineCommandVoiceCapture() {
+        val manager = commandVoiceManager ?: VoiceInputManager(this).also { commandVoiceManager = it }
+        val overlay = AgentAccessibilityService.instance?.overlayController
+        val langTag = if (Locale.getDefault().language == "fa") "fa-IR" else Locale.getDefault().toLanguageTag()
+
+        manager.startListening(
+            languageTag = langTag,
+            onRmsChanged = { rms -> overlay?.updateVoiceRms(rms) },
+            onResult = { finalText ->
+                stopCommandVoiceCapture(hideOverlay = false)
+                overlay?.hideVoiceListening(keepActiveForAgent = true)
+                AgentController.start(finalText, applicationContext, minimizeOwnApp = false)
+                scheduleResume()
+            },
+            onError = { err ->
+                Log.w(TAG, "Inline wake voice capture ended with error: $err")
+                stopCommandVoiceCapture(hideOverlay = true)
+                scheduleResume()
+            }
+        )
+    }
+
+    private fun stopCommandVoiceCapture(hideOverlay: Boolean) {
+        commandVoiceManager?.stop()
+        if (hideOverlay) {
+            AgentAccessibilityService.instance?.overlayController?.hideVoiceListening(keepActiveForAgent = false)
         }
     }
 
@@ -248,7 +292,7 @@ class WakeWordService : Service() {
                 updateNotification(loading = false, paused = false)
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to resume Vosk", e)
-                failAndStop("خطا در شروع مجدد گوش دادن: ${e.message}")
+                failAndStop(getString(R.string.wake_err_vosk_resume, e.message.orEmpty()))
             }
         }
         resumeTask = task
@@ -329,6 +373,7 @@ class WakeWordService : Service() {
 
     private fun stopAndShutdown() {
         cancelPendingResume()
+        stopCommandVoiceCapture(hideOverlay = true)
         initJob?.cancel()
         releaseSpeechService()
         releaseModel()
@@ -363,10 +408,10 @@ class WakeWordService : Service() {
         val manager = getSystemService(NotificationManager::class.java) ?: return
         val channel = NotificationChannel(
             CHANNEL_ID,
-            "بیدارباش صوتی Mary",
+            getString(R.string.wake_channel_name),
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "گوش دادن آفلاین به کلمه بیدارباش برای فعال‌سازی صوتی Mary"
+            description = getString(R.string.wake_channel_desc)
             setShowBadge(false)
         }
         manager.createNotificationChannel(channel)
@@ -392,19 +437,19 @@ class WakeWordService : Service() {
         )
 
         val content = when {
-            loading -> "در حال آماده‌سازی مدل آفلاین فارسی..."
-            paused -> "در حال دریافت فرمان صوتی..."
-            else -> "در حال گوش دادن آفلاین برای «$keyword»"
+            loading -> getString(R.string.wake_notif_loading)
+            paused -> getString(R.string.wake_notif_paused)
+            else -> getString(R.string.wake_notif_listening, keyword)
         }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_mic)
-            .setContentTitle("Mary آماده است")
+            .setContentTitle(getString(R.string.wake_notif_title))
             .setContentText(content)
             .setOngoing(true)
             .setSilent(true)
             .setContentIntent(openAppIntent)
-            .addAction(0, "توقف", stopIntent)
+            .addAction(0, getString(R.string.wake_notif_stop), stopIntent)
             .build()
     }
 
