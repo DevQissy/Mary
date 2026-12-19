@@ -5,6 +5,20 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,12 +27,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -35,7 +49,6 @@ import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -48,26 +61,26 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.devqissy.mary.R
 import com.devqissy.mary.model.AgentState
-import com.devqissy.mary.model.AgentStepLog
 import com.devqissy.mary.model.ApiConfig
 import com.devqissy.mary.voice.VoiceInputManager
 import com.devqissy.mary.voice.WakeWordService
 import com.devqissy.mary.voice.WakeWordState
-
-private val sampleCommands = listOf(
-    "تنظیمات دستگاه را باز کن",
-    "ماشین‌حساب را باز کن و ۲۵ ضربدر ۴ را محاسبه کن",
-    "در کروم وضعیت آب‌وهوای تهران را جستجو کن"
-)
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.sin
 
 @Composable
 fun AgentScreen(
@@ -81,7 +94,6 @@ fun AgentScreen(
     onToggleWakeWord: (Boolean) -> Unit,
     onRunCommand: (String) -> Unit,
     onStop: () -> Unit,
-    onClearLogs: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -92,6 +104,12 @@ fun AgentScreen(
     var voiceFeedback by remember { mutableStateOf<String?>(null) }
     val hasApiKey = config.apiKey.isNotBlank()
 
+    val sampleCommands = listOf(
+        stringResource(R.string.sample_cmd_settings),
+        stringResource(R.string.sample_cmd_calculator),
+        stringResource(R.string.sample_cmd_weather)
+    )
+
     DisposableEffect(voiceManager) {
         onDispose {
             voiceManager.stop()
@@ -101,11 +119,12 @@ fun AgentScreen(
 
     fun startVoiceRecognition() {
         WakeWordService.pauseIfRunning(context)
-        voiceFeedback = "در حال گوش دادن... فرمان خود را بیان کنید"
+        voiceFeedback = context.getString(R.string.voice_listening_prompt)
         isListening = true
+        val langTag = if (Locale.getDefault().language == "fa") "fa-IR" else Locale.getDefault().toLanguageTag()
         voiceManager.startListening(
-            languageTag = "fa-IR",
-            onReady = { voiceFeedback = "گوش می‌دهم..." },
+            languageTag = langTag,
+            onReady = { voiceFeedback = context.getString(R.string.voice_ready) },
             onPartial = { partial -> command = partial },
             onResult = { finalText ->
                 isListening = false
@@ -127,7 +146,7 @@ fun AgentScreen(
         if (granted) {
             startVoiceRecognition()
         } else {
-            voiceFeedback = "برای ثبت فرمان صوتی، دسترسی میکروفون مورد نیاز است."
+            voiceFeedback = context.getString(R.string.voice_mic_permission_required)
         }
     }
 
@@ -142,7 +161,7 @@ fun AgentScreen(
         if (micGranted) {
             onToggleWakeWord(true)
         } else {
-            voiceFeedback = "برای فعال‌سازی بیدارباش صوتی، دسترسی میکروفون مورد نیاز است."
+            voiceFeedback = context.getString(R.string.voice_wake_mic_permission_required)
         }
     }
 
@@ -212,16 +231,17 @@ fun AgentScreen(
                     command = it
                     if (voiceFeedback != null && !isListening) voiceFeedback = null
                 },
+                sampleCommands = sampleCommands,
                 isRunning = agentState.isRunning,
                 isListening = isListening,
                 voiceFeedback = voiceFeedback,
                 canRun = isAccessibilityEnabled && hasApiKey && command.isNotBlank(),
                 missingSetupHint = when {
-                    !isAccessibilityEnabled -> "برای شروع اجرا، ابتدا سرویس دسترسی‌پذیری را فعال کنید."
-                    !hasApiKey -> "برای شروع اجرا، کلید API را از بخش تنظیمات وارد کنید."
+                    !isAccessibilityEnabled -> stringResource(R.string.hint_enable_accessibility)
+                    !hasApiKey -> stringResource(R.string.hint_set_api_key)
                     else -> null
                 },
-                statusText = agentState.statusText,
+                statusText = agentState.statusText.ifBlank { stringResource(R.string.agent_status_ready) },
                 onToggleVoice = { onToggleVoice() },
                 onRun = {
                     if (isListening) {
@@ -244,65 +264,6 @@ fun AgentScreen(
             )
         }
 
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "تاریخچه اجرا",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    if (agentState.logs.isNotEmpty()) {
-                        Surface(
-                            shape = RoundedCornerShape(99.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Text(
-                                text = "${agentState.logs.size} گام",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
-                            )
-                        }
-                    }
-                }
-                if (agentState.logs.isNotEmpty() && !agentState.isRunning) {
-                    TextButton(onClick = onClearLogs) {
-                        Text("پاک‌سازی")
-                    }
-                }
-            }
-        }
-
-        if (agentState.logs.isEmpty()) {
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow
-                ) {
-                    Text(
-                        text = "گزارش گام‌های اجرا‌شده در این بخش نمایش داده می‌شود. می‌توانید فرمان را از کادر بالا، از طریق موسواره شناور یا با گفتن عبارت بیدارباش اجرا کنید.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(18.dp)
-                    )
-                }
-            }
-        } else {
-            items(agentState.logs.reversed(), key = { "${it.step}-${it.timestamp}" }) { log ->
-                StepTimelineCard(log = log)
-            }
-        }
-
         item { Spacer(Modifier.height(12.dp)) }
     }
 }
@@ -320,15 +281,23 @@ private fun QuickStatusRow(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         StatusTile(
-            title = "سرویس کنترل صفحه",
-            subtitle = if (isAccessibilityEnabled) "فعال و متصل" else "نیازمند فعال‌سازی",
+            title = stringResource(R.string.status_accessibility_title),
+            subtitle = stringResource(
+                if (isAccessibilityEnabled) {
+                    R.string.status_accessibility_active
+                } else {
+                    R.string.status_accessibility_inactive
+                }
+            ),
+            iconRes = R.drawable.ic_access,
             isOk = isAccessibilityEnabled,
             onClick = onOpenAccessibilitySettings,
             modifier = Modifier.weight(1f)
         )
         StatusTile(
-            title = "مدل هوش مصنوعی",
-            subtitle = if (hasApiKey) modelName else "تنظیم نشده",
+            title = stringResource(R.string.status_model_title),
+            subtitle = if (hasApiKey) modelName else stringResource(R.string.status_model_unconfigured),
+            iconRes = R.drawable.ai_model,
             isOk = hasApiKey,
             onClick = onOpenApiSettings,
             modifier = Modifier.weight(1f)
@@ -340,6 +309,7 @@ private fun QuickStatusRow(
 private fun StatusTile(
     title: String,
     subtitle: String,
+    iconRes: Int,
     isOk: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -365,11 +335,11 @@ private fun StatusTile(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(if (isOk) Color(0xFF22C55E) else MaterialTheme.colorScheme.error)
+                Icon(
+                    painter = painterResource(iconRes),
+                    contentDescription = title,
+                    tint = if (isOk) Color(0xFF22C55E) else MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = title,
@@ -394,6 +364,7 @@ private fun StatusTile(
 private fun CommandComposerCard(
     command: String,
     onCommandChange: (String) -> Unit,
+    sampleCommands: List<String>,
     isRunning: Boolean,
     isListening: Boolean,
     voiceFeedback: String?,
@@ -413,88 +384,130 @@ private fun CommandComposerCard(
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "فرمان جدید",
-                    style = MaterialTheme.typography.titleMedium
-                )
-                Surface(
-                    shape = RoundedCornerShape(99.dp),
-                    color = if (isRunning) {
-                        MaterialTheme.colorScheme.primaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.surfaceContainer
-                    }
-                ) {
-                    Text(
-                        text = if (isRunning) "در حال اجرا" else "آماده",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (isRunning) {
-                            MaterialTheme.colorScheme.onPrimaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
+            Text(
+                text = stringResource(R.string.composer_title),
+                style = MaterialTheme.typography.titleMedium
+            )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 64.dp),
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer
             ) {
-                TextField(
-                    value = command,
-                    onValueChange = onCommandChange,
-                    enabled = !isRunning,
-                    modifier = Modifier.weight(1f),
-                    minLines = 2,
-                    maxLines = 4,
-                    placeholder = {
-                        Text(
-                            text = "فرمان خود را بنویسید یا از ورودی صوتی استفاده کنید...",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    },
-                    shape = RoundedCornerShape(18.dp),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent
-                    )
-                )
+                AnimatedContent(
+                    targetState = isListening,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "composer_input_mode"
+                ) { listening ->
+                    if (listening) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(10.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.error)
+                                )
 
-                FilledIconButton(
-                    onClick = onToggleVoice,
-                    enabled = !isRunning,
-                    modifier = Modifier.size(52.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = IconButtonDefaults.filledIconButtonColors(
-                        containerColor = if (isListening) {
-                            MaterialTheme.colorScheme.error
-                        } else {
-                            MaterialTheme.colorScheme.primaryContainer
-                        },
-                        contentColor = if (isListening) {
-                            MaterialTheme.colorScheme.onError
-                        } else {
-                            MaterialTheme.colorScheme.onPrimaryContainer
+                                VoiceWaveformBar(
+                                    barColor = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(34.dp)
+                                )
+
+                                FilledIconButton(
+                                    onClick = onToggleVoice,
+                                    modifier = Modifier.size(40.dp),
+                                    shape = CircleShape,
+                                    colors = IconButtonDefaults.filledIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.error,
+                                        contentColor = MaterialTheme.colorScheme.onError
+                                    )
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_mic),
+                                        contentDescription = stringResource(R.string.cd_stop_voice),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+
+                            if (command.isNotBlank()) {
+                                Text(
+                                    text = command,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 4.dp)
+                                )
+                            }
                         }
-                    )
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_mic),
-                        contentDescription = if (isListening) "توقف دریافت صدا" else "فرمان صوتی",
-                        modifier = Modifier.size(22.dp)
-                    )
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(end = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            TextField(
+                                value = command,
+                                onValueChange = onCommandChange,
+                                enabled = !isRunning,
+                                modifier = Modifier.weight(1f),
+                                minLines = 2,
+                                maxLines = 4,
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(R.string.composer_placeholder),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                },
+                                colors = TextFieldDefaults.colors(
+                                    focusedContainerColor = Color.Transparent,
+                                    unfocusedContainerColor = Color.Transparent,
+                                    disabledContainerColor = Color.Transparent,
+                                    focusedIndicatorColor = Color.Transparent,
+                                    unfocusedIndicatorColor = Color.Transparent,
+                                    disabledIndicatorColor = Color.Transparent
+                                )
+                            )
+
+                            AnimatedVisibility(
+                                visible = command.isEmpty() && !isRunning,
+                                enter = fadeIn() + scaleIn(initialScale = 0.8f),
+                                exit = fadeOut() + scaleOut(targetScale = 0.8f)
+                            ) {
+                                FilledIconButton(
+                                    onClick = onToggleVoice,
+                                    modifier = Modifier.size(40.dp),
+                                    shape = CircleShape,
+                                    colors = IconButtonDefaults.filledIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                                    )
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.ic_mic),
+                                        contentDescription = stringResource(R.string.cd_voice_command),
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -543,7 +556,7 @@ private fun CommandComposerCard(
                         contentColor = MaterialTheme.colorScheme.onError
                     )
                 ) {
-                    Text("توقف عملیات")
+                    Text(stringResource(R.string.btn_stop_operation))
                 }
             } else {
                 Button(
@@ -554,7 +567,7 @@ private fun CommandComposerCard(
                         .height(50.dp),
                     shape = RoundedCornerShape(16.dp)
                 ) {
-                    Text("اجرای فرمان")
+                    Text(stringResource(R.string.btn_run_command))
                 }
             }
 
@@ -566,6 +579,52 @@ private fun CommandComposerCard(
                 } else {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 }
+            )
+        }
+    }
+}
+
+@Composable
+private fun VoiceWaveformBar(
+    barColor: Color,
+    modifier: Modifier = Modifier,
+    barCount: Int = 22
+) {
+    val transition = rememberInfiniteTransition(label = "voice_waveform")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2.0 * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1050, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "waveform_phase"
+    )
+
+    Canvas(modifier = modifier) {
+        val totalWidth = size.width
+        val totalHeight = size.height
+        val slotWidth = totalWidth / barCount
+        val barWidth = (slotWidth * 0.48f).coerceAtLeast(3.dp.toPx())
+        val radius = barWidth / 2f
+
+        for (i in 0 until barCount) {
+            val pos = i.toFloat() / (barCount - 1).coerceAtLeast(1)
+            val envelope = sin(pos * PI).toFloat().coerceAtLeast(0.28f)
+            val wave1 = sin(phase + i * 0.65f).toFloat()
+            val wave2 = sin(phase * 1.7f - i * 0.42f).toFloat()
+            val amplitude = ((wave1 * 0.6f + wave2 * 0.4f) + 1f) / 2f
+            val barHeight = (totalHeight * (0.2f + 0.78f * amplitude * envelope))
+                .coerceIn(barWidth, totalHeight)
+
+            val x = i * slotWidth + (slotWidth - barWidth) / 2f
+            val y = (totalHeight - barHeight) / 2f
+
+            drawRoundRect(
+                color = barColor.copy(alpha = 0.55f + 0.45f * amplitude),
+                topLeft = Offset(x, y),
+                size = Size(barWidth, barHeight),
+                cornerRadius = CornerRadius(radius, radius)
             )
         }
     }
@@ -589,13 +648,13 @@ private fun QuickControlsCard(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Text(
-                text = "کنترل‌های سریع",
+                text = stringResource(R.string.controls_title),
                 style = MaterialTheme.typography.titleMedium
             )
 
             ToggleRow(
-                title = "موسواره شناور روی برنامه‌ها",
-                subtitle = "لمس کوتاه برای فرمان متنی و نگه‌داشتن برای فرمان صوتی",
+                title = stringResource(R.string.control_cursor_title),
+                subtitle = stringResource(R.string.control_cursor_subtitle),
                 checked = showFloatingCursor,
                 onCheckedChange = onToggleFloatingCursor
             )
@@ -608,14 +667,17 @@ private fun QuickControlsCard(
             )
 
             val wakeSubtitle = when {
-                wakeWordState.isLoading -> "در حال آماده‌سازی مدل آفلاین فارسی..."
-                wakeWordState.isRunning -> "فعال — برای شروع بگویید «${wakeWordState.activeKeyword}»"
+                wakeWordState.isLoading -> stringResource(R.string.control_wake_word_loading)
+                wakeWordState.isRunning -> stringResource(
+                    R.string.control_wake_word_active,
+                    wakeWordState.activeKeyword
+                )
                 !wakeWordState.errorMessage.isNullOrBlank() -> wakeWordState.errorMessage
-                else -> "غیرفعال — تشخیص آفلاین عبارت «$wakeWordLabel» بدون اینترنت"
+                else -> stringResource(R.string.control_wake_word_inactive, wakeWordLabel)
             }
 
             ToggleRow(
-                title = "بیدارباش صوتی آفلاین",
+                title = stringResource(R.string.control_wake_word_title),
                 subtitle = wakeSubtitle,
                 subtitleIsError = !wakeWordState.errorMessage.isNullOrBlank() && !wakeWordState.isRunning,
                 checked = wakeWordState.isRunning || wakeWordState.isLoading,
@@ -666,74 +728,5 @@ private fun ToggleRow(
             enabled = enabled,
             onCheckedChange = onCheckedChange
         )
-    }
-}
-
-@Composable
-private fun StepTimelineCard(log: AgentStepLog) {
-    val containerColor = if (log.isError) {
-        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f)
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerLow
-    }
-
-    val badgeContainer = if (log.isError) {
-        MaterialTheme.colorScheme.error
-    } else {
-        MaterialTheme.colorScheme.primaryContainer
-    }
-    val badgeText = if (log.isError) {
-        MaterialTheme.colorScheme.onError
-    } else {
-        MaterialTheme.colorScheme.onPrimaryContainer
-    }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = containerColor
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(badgeContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "${log.step}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = badgeText,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
-                Text(
-                    text = log.actionSummary,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (log.isError) {
-                        MaterialTheme.colorScheme.onErrorContainer
-                    } else {
-                        MaterialTheme.colorScheme.onSurface
-                    }
-                )
-                if (log.thought.isNotBlank() && log.thought != log.actionSummary) {
-                    Text(
-                        text = log.thought,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
     }
 }

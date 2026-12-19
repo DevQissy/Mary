@@ -1,8 +1,9 @@
 ﻿package com.devqissy.mary.model
 
 enum class ApiProvider(val title: String) {
-    GEMINI("Google Gemini (رایگان)"),
-    OPENAI_COMPATIBLE("OpenAI-Compatible (Groq / OpenRouter)")
+    GEMINI("Google Gemini"),
+    CLAUDE("Anthropic Claude"),
+    OPENAI_COMPATIBLE("OpenAI-Compatible")
 }
 
 data class ApiPreset(
@@ -48,7 +49,7 @@ data class ApiConfig(
                 baseUrl = ""
             ),
             ApiPreset(
-                label = "Groq Llama 3.3 70B",
+                label = "Groq Llama 3.3",
                 provider = ApiProvider.OPENAI_COMPATIBLE,
                 model = "llama-3.3-70b-versatile",
                 baseUrl = "https://api.groq.com/openai/v1"
@@ -58,6 +59,24 @@ data class ApiConfig(
                 provider = ApiProvider.OPENAI_COMPATIBLE,
                 model = "meta-llama/llama-3.3-70b-instruct:free",
                 baseUrl = "https://openrouter.ai/api/v1"
+            ),
+            ApiPreset(
+                label = "DeepSeek Chat",
+                provider = ApiProvider.OPENAI_COMPATIBLE,
+                model = "deepseek-chat",
+                baseUrl = "https://api.deepseek.com/v1"
+            ),
+            ApiPreset(
+                label = "Grok 3 Mini (xAI)",
+                provider = ApiProvider.OPENAI_COMPATIBLE,
+                model = "grok-3-mini",
+                baseUrl = "https://api.x.ai/v1"
+            ),
+            ApiPreset(
+                label = "Claude Sonnet",
+                provider = ApiProvider.CLAUDE,
+                model = "claude-sonnet-4-5",
+                baseUrl = ""
             )
         )
     }

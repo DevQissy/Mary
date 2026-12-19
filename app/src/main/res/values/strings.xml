@@ -1,5 +1,155 @@
 <resources>
     <string name="app_name">Mary</string>
-    <string name="accessibility_service_label">Mary — کنترل هوشمند صفحه</string>
-    <string name="accessibility_service_description">به دستیار هوشمند Mary اجازه می‌دهد عناصر صفحه را تحلیل کرده و فرمان‌های شما را با موسواره شناور اجرا کند.</string>
+    <string name="accessibility_service_label">Mary — Smart Screen Control</string>
+    <string name="accessibility_service_description">Allows Mary to read screen elements and execute your commands with a floating cursor.</string>
+
+    <!-- Header & Navigation -->
+    <string name="title_settings">Settings</string>
+    <string name="cd_settings">Settings</string>
+    <string name="cd_back_home">Back to Home</string>
+
+    <!-- Agent Screen: Status Tiles -->
+    <string name="status_accessibility_title">Screen Control</string>
+    <string name="status_accessibility_active">Active &amp; Connected</string>
+    <string name="status_accessibility_inactive">Needs Activation</string>
+    <string name="status_model_title">AI Model</string>
+    <string name="status_model_unconfigured">Not Configured</string>
+
+    <!-- Agent Screen: Command Composer -->
+    <string name="composer_title">New Command</string>
+    <string name="composer_placeholder">Write your command…</string>
+    <string name="cd_voice_command">Voice command</string>
+    <string name="cd_stop_voice">Stop listening</string>
+    <string name="btn_run_command">Run Command</string>
+    <string name="btn_stop_operation">Stop Operation</string>
+    <string name="hint_enable_accessibility">Enable Screen Control accessibility service first.</string>
+    <string name="hint_set_api_key">Enter an API key in Settings to start.</string>
+
+    <!-- Sample Commands -->
+    <string name="sample_cmd_settings">Open device Settings</string>
+    <string name="sample_cmd_calculator">Open Calculator and compute 25 times 4</string>
+    <string name="sample_cmd_weather">Open Chrome and search for today\'s weather</string>
+
+    <!-- Quick Controls -->
+    <string name="controls_title">Quick Controls</string>
+    <string name="control_cursor_title">Floating Cursor Overlay</string>
+    <string name="control_cursor_subtitle">Tap for command, drag to × to hide until summoned</string>
+    <string name="control_wake_word_title">Offline Voice Wake Word</string>
+    <string name="control_wake_word_loading">Preparing offline speech model…</string>
+    <string name="control_wake_word_active">Active — say “%1$s” to start</string>
+    <string name="control_wake_word_inactive">Off — offline detection for “%1$s” without internet</string>
+
+    <!-- Activity History -->
+    <string name="history_title">Execution History</string>
+    <string name="history_subtitle">Recent agent steps and execution outcomes</string>
+    <string name="history_steps_count">%1$d steps</string>
+    <string name="btn_clear">Clear</string>
+    <string name="history_empty">No steps recorded yet. Commands run from the main screen, floating cursor, or wake word will appear here.</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_ai_title">AI Model Configuration</string>
+    <string name="settings_ai_subtitle">Pick a preset or enter custom API credentials</string>
+    <string name="cd_api_guide">How to get API keys</string>
+    <string name="api_guide_title">How to Get API Keys</string>
+    <string name="api_guide_gemini">Google Gemini (Free): Open Google AI Studio, go to Get API Key, and create a free key for Gemini 2.5 Flash or Flash Lite.</string>
+    <string name="api_guide_groq">Groq (Free tier): Sign in and create an API key for Llama 3.3 models.</string>
+    <string name="api_guide_openrouter">OpenRouter (Free models): Create an API key and use any model ending in :free.</string>
+    <string name="api_guide_deepseek">DeepSeek: Sign in to the DeepSeek platform and generate an API key.</string>
+    <string name="api_guide_grok">xAI Grok: Open the xAI Console and create a Grok API key.</string>
+    <string name="api_guide_claude">Anthropic Claude: Sign in to the Anthropic Console and generate a key under API Keys.</string>
+    <string name="btn_got_it">Got it</string>
+    <string name="provider_gemini">Google Gemini</string>
+    <string name="provider_claude">Claude</string>
+    <string name="provider_openai">OpenAI-Compatible</string>
+    <string name="label_api_key">API Key</string>
+    <string name="label_model_name">Model Name</string>
+    <string name="label_base_url">Base URL</string>
+    <string name="btn_show">Show</string>
+    <string name="btn_hide">Hide</string>
+
+    <string name="settings_behavior_title">Execution Behavior &amp; Limits</string>
+    <string name="settings_behavior_subtitle">Configure max automatic steps and screen analysis mode</string>
+    <string name="label_max_steps">Maximum steps per command</string>
+    <string name="value_steps_count">%1$d steps</string>
+    <string name="label_vision_title">Visual Screen Analysis (Vision)</string>
+    <string name="label_vision_subtitle">Attach a screenshot alongside UI hierarchy; turning off is faster and saves quota.</string>
+    <string name="label_vision_requires_r">Requires Android 11 or higher.</string>
+
+    <string name="settings_wake_title">Offline Voice Wake Word (Vosk)</string>
+    <string name="settings_wake_subtitle">100% on-device detection with no internet or API key required</string>
+    <string name="label_wake_phrase">Wake word phrase (Persian model)</string>
+
+    <string name="btn_test_connection">Test Connection</string>
+    <string name="btn_testing_connection">Testing…</string>
+    <string name="msg_testing_connection">Testing connection…</string>
+    <string name="msg_connection_failed">Failed to connect to the API.</string>
+
+    <!-- Floating Command Prompt -->
+    <string name="prompt_placeholder">Write a command or tap the mic…</string>
+    <string name="btn_close">Close</string>
+    <string name="btn_run">Run</string>
+
+    <!-- Voice Recognition -->
+    <string name="voice_listening_prompt">Listening… speak your command</string>
+    <string name="voice_ready">Listening…</string>
+    <string name="voice_mic_permission_required">Microphone permission is required for voice commands.</string>
+    <string name="voice_wake_mic_permission_required">Microphone permission is required for voice wake word.</string>
+    <string name="voice_unavailable">Android Speech Recognition is not available on this device.</string>
+    <string name="voice_no_text">No speech was recognized.</string>
+    <string name="voice_err_audio">Microphone recording error.</string>
+    <string name="voice_err_client">Speech recognition cancelled.</string>
+    <string name="voice_err_permission">Microphone permission denied.</string>
+    <string name="voice_err_network">Network error during speech recognition.</string>
+    <string name="voice_err_no_match">Could not understand speech. Please try again.</string>
+    <string name="voice_err_busy">Speech recognizer is busy.</string>
+    <string name="voice_err_server">Speech recognition service error.</string>
+    <string name="voice_err_timeout">No speech detected.</string>
+    <string name="voice_err_generic">Speech recognition error (code %1$d).</string>
+
+    <!-- Wake Word Service & Notification -->
+    <string name="wake_channel_name">Mary Voice Wake Word</string>
+    <string name="wake_channel_desc">Offline listening for Mary wake word activation</string>
+    <string name="wake_notif_title">Mary is ready</string>
+    <string name="wake_notif_loading">Preparing offline speech model…</string>
+    <string name="wake_notif_paused">Receiving voice command…</string>
+    <string name="wake_notif_listening">Listening offline for “%1$s”</string>
+    <string name="wake_notif_stop">Stop</string>
+    <string name="wake_err_mic_denied">Microphone permission is not granted.</string>
+    <string name="wake_err_fg_failed">Could not start background microphone service: %1$s</string>
+    <string name="wake_err_vosk_init">Failed to initialize offline Vosk engine: %1$s</string>
+    <string name="wake_err_vosk_resume">Failed to resume listening: %1$s</string>
+
+    <!-- Agent Controller Status & Actions -->
+    <string name="agent_status_ready">Ready for command</string>
+    <string name="agent_status_starting">Starting execution…</string>
+    <string name="agent_status_thinking">Step %1$d: Thinking…</string>
+    <string name="agent_err_accessibility_off">Please enable Mary Accessibility Service first.</string>
+    <string name="agent_err_accessibility_off_short">Accessibility service is disabled.</string>
+    <string name="agent_err_no_api_key">Please enter your API key in Settings.</string>
+    <string name="agent_err_no_api_key_short">API key is not configured.</string>
+    <string name="agent_blocked_thought">Prevented repeating a previous action</string>
+    <string name="agent_blocked_finish">Action was already completed; stopped to avoid duplication.</string>
+    <string name="agent_stopped_with_reason">Stopped: %1$s</string>
+    <string name="agent_app_not_found">App “%1$s” was not found.</string>
+    <string name="agent_app_open_error">Failed to open app</string>
+    <string name="agent_max_steps_reached">Stopped after reaching the %1$d-step limit.</string>
+    <string name="agent_stopped_by_user">Stopped by user.</string>
+    <string name="agent_stopped">Stopped.</string>
+    <string name="agent_unexpected_error">Unexpected error during execution.</string>
+    <string name="agent_error_label">Error</string>
+    <string name="agent_rate_limit_retry">API rate limit reached, retrying in 4s…</string>
+
+    <string name="action_tap_label">Tap “%1$s” (%2$d, %3$d)</string>
+    <string name="action_tap_xy">Tap (%1$d, %2$d)</string>
+    <string name="action_long_press_label">Long-press “%1$s” (%2$d, %3$d)</string>
+    <string name="action_long_press_xy">Long-press (%1$d, %2$d)</string>
+    <string name="action_swipe">Swipe (%1$d, %2$d) → (%3$d, %4$d)</string>
+    <string name="action_type">Type “%1$s”</string>
+    <string name="action_back">Navigate Back</string>
+    <string name="action_home">Go to Home</string>
+    <string name="action_recents">Recent Apps</string>
+    <string name="action_open_app">Open “%1$s”</string>
+    <string name="action_wait">Wait (%1$dms)</string>
+    <string name="action_done">Done: %1$s</string>
+    <string name="action_fail">Failed: %1$s</string>
 </resources>

@@ -1,0 +1,155 @@
+<resources>
+    <string name="app_name">Mary</string>
+    <string name="accessibility_service_label">Mary — کنترل هوشمند صفحه</string>
+    <string name="accessibility_service_description">به دستیار هوشمند Mary اجازه می‌دهد عناصر صفحه را تحلیل کرده و فرمان‌های شما را با موسواره شناور اجرا کند.</string>
+
+    <!-- Header & Navigation -->
+    <string name="title_settings">تنظیمات</string>
+    <string name="cd_settings">تنظیمات</string>
+    <string name="cd_back_home">بازگشت به خانه</string>
+
+    <!-- Agent Screen: Status Tiles -->
+    <string name="status_accessibility_title">سرویس کنترل صفحه</string>
+    <string name="status_accessibility_active">فعال و متصل</string>
+    <string name="status_accessibility_inactive">نیازمند فعال‌سازی</string>
+    <string name="status_model_title">مدل هوش مصنوعی</string>
+    <string name="status_model_unconfigured">تنظیم نشده</string>
+
+    <!-- Agent Screen: Command Composer -->
+    <string name="composer_title">فرمان جدید</string>
+    <string name="composer_placeholder">فرمان خود را بنویسید ...</string>
+    <string name="cd_voice_command">فرمان صوتی</string>
+    <string name="cd_stop_voice">توقف دریافت صدا</string>
+    <string name="btn_run_command">اجرای فرمان</string>
+    <string name="btn_stop_operation">توقف عملیات</string>
+    <string name="hint_enable_accessibility">برای شروع اجرا، ابتدا سرویس دسترسی‌پذیری را فعال کنید.</string>
+    <string name="hint_set_api_key">برای شروع اجرا، کلید API را از بخش تنظیمات وارد کنید.</string>
+
+    <!-- Sample Commands -->
+    <string name="sample_cmd_settings">تنظیمات دستگاه را باز کن</string>
+    <string name="sample_cmd_calculator">ماشین‌حساب را باز کن و ۲۵ ضربدر ۴ را محاسبه کن</string>
+    <string name="sample_cmd_weather">در کروم وضعیت آب‌وهوای تهران را جستجو کن</string>
+
+    <!-- Quick Controls -->
+    <string name="controls_title">کنترل‌های سریع</string>
+    <string name="control_cursor_title">موسواره شناور روی برنامه‌ها</string>
+    <string name="control_cursor_subtitle">لمس برای فرمان، کشیدن روی × برای پنهان‌کردن تا زمان صدا زدن</string>
+    <string name="control_wake_word_title">بیدارباش صوتی آفلاین</string>
+    <string name="control_wake_word_loading">در حال آماده‌سازی مدل آفلاین فارسی...</string>
+    <string name="control_wake_word_active">فعال — برای شروع بگویید «%1$s»</string>
+    <string name="control_wake_word_inactive">غیرفعال — تشخیص آفلاین عبارت «%1$s» بدون اینترنت</string>
+
+    <!-- Activity History -->
+    <string name="history_title">تاریخچه اجرا</string>
+    <string name="history_subtitle">گزارش گام‌ها و نتیجه آخرین فرمان‌های اجراشده</string>
+    <string name="history_steps_count">%1$d گام</string>
+    <string name="btn_clear">پاک‌سازی</string>
+    <string name="history_empty">هنوز گامی ثبت نشده است. گزارش فرمان‌هایی که از صفحه اصلی، موسواره شناور یا بیدارباش صوتی اجرا کنید در اینجا نمایش داده می‌شود.</string>
+
+    <!-- Settings Screen -->
+    <string name="settings_ai_title">پیکربندی مدل هوش مصنوعی</string>
+    <string name="settings_ai_subtitle">انتخاب سریع مدل یا وارد کردن مشخصات دلخواه API</string>
+    <string name="cd_api_guide">راهنمای دریافت کلید API</string>
+    <string name="api_guide_title">راهنمای دریافت کلید API</string>
+    <string name="api_guide_gemini">Google Gemini (رایگان): وارد Google AI Studio شوید و از بخش Get API Key یک کلید رایگان برای Gemini 2.5 Flash یا Flash Lite بسازید.</string>
+    <string name="api_guide_groq">Groq (پلن رایگان): وارد کنسول شوید و یک کلید رایگان برای مدل‌های Llama 3.3 بسازید.</string>
+    <string name="api_guide_openrouter">OpenRouter (مدل‌های رایگان): کلید بسازید و از مدل‌های دارای پسوند :free استفاده کنید.</string>
+    <string name="api_guide_deepseek">DeepSeek: وارد پلتفرم DeepSeek شوید و از بخش API Keys کلید بسازید.</string>
+    <string name="api_guide_grok">xAI Grok: در کنسول xAI کلید دسترسی به مدل‌های Grok بسازید.</string>
+    <string name="api_guide_claude">Anthropic Claude: در کنسول Anthropic از بخش API Keys کلید دریافت کنید.</string>
+    <string name="btn_got_it">متوجه شدم</string>
+    <string name="provider_gemini">Google Gemini</string>
+    <string name="provider_claude">Claude</string>
+    <string name="provider_openai">OpenAI-Compatible</string>
+    <string name="label_api_key">API Key</string>
+    <string name="label_model_name">Model Name</string>
+    <string name="label_base_url">Base URL</string>
+    <string name="btn_show">نمایش</string>
+    <string name="btn_hide">پنهان</string>
+
+    <string name="settings_behavior_title">رفتار و محدودیت‌های اجرا</string>
+    <string name="settings_behavior_subtitle">تنظیم سقف مراحل خودکار و نحوه تحلیل صفحه</string>
+    <string name="label_max_steps">حداکثر گام در هر فرمان</string>
+    <string name="value_steps_count">%1$d گام</string>
+    <string name="label_vision_title">تحلیل تصویری صفحه (Vision)</string>
+    <string name="label_vision_subtitle">ارسال اسکرین‌شات همراه با ساختار صفحه؛ غیرفعال بودن آن سریع‌تر و کم‌مصرف‌تر است.</string>
+    <string name="label_vision_requires_r">این قابلیت نیازمند اندروید ۱۱ یا بالاتر است.</string>
+
+    <string name="settings_wake_title">بیدارباش صوتی آفلاین (Vosk)</string>
+    <string name="settings_wake_subtitle">پردازش کاملاً درون‌دستگاهی و بدون نیاز به اینترنت یا کلید</string>
+    <string name="label_wake_phrase">عبارت بیدارباش فارسی</string>
+
+    <string name="btn_test_connection">بررسی اتصال</string>
+    <string name="btn_testing_connection">در حال بررسی...</string>
+    <string name="msg_testing_connection">در حال بررسی ارتباط با سرور...</string>
+    <string name="msg_connection_failed">برقراری ارتباط با سرویس ناموفق بود.</string>
+
+    <!-- Floating Command Prompt -->
+    <string name="prompt_placeholder">فرمان را بنویسید یا دکمه صوتی را بزنید...</string>
+    <string name="btn_close">بستن</string>
+    <string name="btn_run">اجرا</string>
+
+    <!-- Voice Recognition -->
+    <string name="voice_listening_prompt">در حال گوش دادن... فرمان خود را بیان کنید</string>
+    <string name="voice_ready">گوش می‌دهم...</string>
+    <string name="voice_mic_permission_required">برای ثبت فرمان صوتی، دسترسی میکروفون مورد نیاز است.</string>
+    <string name="voice_wake_mic_permission_required">برای فعال‌سازی بیدارباش صوتی، دسترسی میکروفون مورد نیاز است.</string>
+    <string name="voice_unavailable">سرویس تشخیص گفتار اندروید روی این دستگاه در دسترس نیست.</string>
+    <string name="voice_no_text">متنی از صدا تشخیص داده نشد.</string>
+    <string name="voice_err_audio">خطا در ضبط صدا از میکروفون.</string>
+    <string name="voice_err_client">تشخیص گفتار لغو شد.</string>
+    <string name="voice_err_permission">دسترسی میکروفون داده نشده است.</string>
+    <string name="voice_err_network">خطای اتصال به اینترنت در تشخیص گفتار.</string>
+    <string name="voice_err_no_match">صدایی تشخیص داده نشد، دوباره تلاش کنید.</string>
+    <string name="voice_err_busy">موتور تشخیص گفتار مشغول است.</string>
+    <string name="voice_err_server">خطا از سمت سرویس تشخیص گفتار.</string>
+    <string name="voice_err_timeout">صدایی دریافت نشد.</string>
+    <string name="voice_err_generic">خطا در تشخیص گفتار (کد %1$d).</string>
+
+    <!-- Wake Word Service & Notification -->
+    <string name="wake_channel_name">بیدارباش صوتی Mary</string>
+    <string name="wake_channel_desc">گوش دادن آفلاین به کلمه بیدارباش برای فعال‌سازی صوتی Mary</string>
+    <string name="wake_notif_title">Mary آماده است</string>
+    <string name="wake_notif_loading">در حال آماده‌سازی مدل آفلاین فارسی...</string>
+    <string name="wake_notif_paused">در حال دریافت فرمان صوتی...</string>
+    <string name="wake_notif_listening">در حال گوش دادن آفلاین برای «%1$s»</string>
+    <string name="wake_notif_stop">توقف</string>
+    <string name="wake_err_mic_denied">دسترسی میکروفون داده نشده است.</string>
+    <string name="wake_err_fg_failed">امکان اجرای سرویس میکروفون در پس‌زمینه نبود: %1$s</string>
+    <string name="wake_err_vosk_init">خطا در راه‌اندازی موتور آفلاین Vosk: %1$s</string>
+    <string name="wake_err_vosk_resume">خطا در شروع مجدد گوش دادن: %1$s</string>
+
+    <!-- Agent Controller Status & Actions -->
+    <string name="agent_status_ready">آماده دریافت فرمان</string>
+    <string name="agent_status_starting">شروع اجرای فرمان...</string>
+    <string name="agent_status_thinking">گام %1$d: تصمیم‌گیری مدل...</string>
+    <string name="agent_err_accessibility_off">ابتدا سرویس دسترسی‌پذیری Mary را فعال کنید.</string>
+    <string name="agent_err_accessibility_off_short">سرویس دسترسی‌پذیری غیرفعال است.</string>
+    <string name="agent_err_no_api_key">کلید API در بخش تنظیمات وارد نشده است.</string>
+    <string name="agent_err_no_api_key_short">کلید API تنظیم نشده است.</string>
+    <string name="agent_blocked_thought">جلوگیری از تکرار عملیات قبلی</string>
+    <string name="agent_blocked_finish">عملیات پیش‌تر انجام شده بود؛ برای جلوگیری از تکرار متوقف شد.</string>
+    <string name="agent_stopped_with_reason">متوقف شد: %1$s</string>
+    <string name="agent_app_not_found">برنامه «%1$s» پیدا نشد.</string>
+    <string name="agent_app_open_error">خطا در باز کردن برنامه</string>
+    <string name="agent_max_steps_reached">به سقف %1$d گام رسید و متوقف شد.</string>
+    <string name="agent_stopped_by_user">توسط کاربر متوقف شد.</string>
+    <string name="agent_stopped">متوقف شد.</string>
+    <string name="agent_unexpected_error">خطای غیرمنتظره در اجرای ایجنت.</string>
+    <string name="agent_error_label">خطا</string>
+    <string name="agent_rate_limit_retry">محدودیت نرخ API، تلاش مجدد تا ۴ ثانیه...</string>
+
+    <string name="action_tap_label">کلیک روی «%1$s» (%2$d, %3$d)</string>
+    <string name="action_tap_xy">کلیک (%1$d, %2$d)</string>
+    <string name="action_long_press_label">نگه‌داشتن روی «%1$s» (%2$d, %3$d)</string>
+    <string name="action_long_press_xy">نگه‌داشتن (%1$d, %2$d)</string>
+    <string name="action_swipe">کشیدن (%1$d, %2$d) → (%3$d, %4$d)</string>
+    <string name="action_type">تایپ «%1$s»</string>
+    <string name="action_back">دکمه بازگشت</string>
+    <string name="action_home">رفتن به صفحه اصلی</string>
+    <string name="action_recents">برنامه‌های اخیر</string>
+    <string name="action_open_app">باز کردن «%1$s»</string>
+    <string name="action_wait">صبر (%1$dms)</string>
+    <string name="action_done">پایان: %1$s</string>
+    <string name="action_fail">توقف با خطا: %1$s</string>
+</resources>

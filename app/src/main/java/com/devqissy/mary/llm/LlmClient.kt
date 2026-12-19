@@ -36,6 +36,14 @@ class LlmClient {
                 screenshotBase64 = if (config.sendScreenshot) snapshot.screenshotBase64 else null
             )
 
+            ApiProvider.CLAUDE -> callClaude(
+                apiKey = config.apiKey,
+                model = config.model,
+                systemPrompt = SYSTEM_PROMPT,
+                userPrompt = userPrompt,
+                screenshotBase64 = if (config.sendScreenshot) snapshot.screenshotBase64 else null
+            )
+
             ApiProvider.OPENAI_COMPATIBLE -> callOpenAiCompatible(
                 baseUrl = config.baseUrl,
                 apiKey = config.apiKey,
@@ -61,6 +69,14 @@ class LlmClient {
             val prompt = "Reply with JSON: {\"status\":\"ok\"}"
             val reply = when (config.provider) {
                 ApiProvider.GEMINI -> callGemini(
+                    apiKey = config.apiKey,
+                    model = config.model,
+                    systemPrompt = "You are a helpful assistant.",
+                    userPrompt = prompt,
+                    screenshotBase64 = null
+                )
+
+                ApiProvider.CLAUDE -> callClaude(
                     apiKey = config.apiKey,
                     model = config.model,
                     systemPrompt = "You are a helpful assistant.",
@@ -162,6 +178,70 @@ class LlmClient {
             }
         }
         return combined.ifBlank { throw IllegalStateException("متن پاسخ Gemini خالی است.") }
+    }
+
+    private fun callClaude(
+        apiKey: String,
+        model: String,
+        systemPrompt: String,
+        userPrompt: String,
+        screenshotBase64: String?
+    ): String {
+        val endpoint = "https://api.anthropic.com/v1/messages"
+
+        val userContent: Any = if (!screenshotBase64.isNullOrBlank()) {
+            JSONArray()
+                .put(
+                    JSONObject()
+                        .put("type", "image")
+                        .put(
+                            "source",
+                            JSONObject()
+                                .put("type", "base64")
+                                .put("media_type", "image/jpeg")
+                                .put("data", screenshotBase64)
+                        )
+                )
+                .put(JSONObject().put("type", "text").put("text", userPrompt))
+        } else {
+            userPrompt
+        }
+
+        val body = JSONObject()
+            .put("model", model.trim())
+            .put("max_tokens", 1024)
+            .put("temperature", 0.2)
+            .put("system", systemPrompt)
+            .put(
+                "messages",
+                JSONArray().put(
+                    JSONObject()
+                        .put("role", "user")
+                        .put("content", userContent)
+                )
+            )
+
+        val response = postJson(
+            url = endpoint,
+            headers = mapOf(
+                "x-api-key" to apiKey.trim(),
+                "anthropic-version" to "2023-06-01"
+            ),
+            body = body.toString()
+        )
+
+        val root = JSONObject(response)
+        val content = root.optJSONArray("content")
+            ?: throw IllegalStateException("Claude response content was empty.")
+        val combined = buildString {
+            for (i in 0 until content.length()) {
+                val block = content.optJSONObject(i) ?: continue
+                if (block.optString("type") == "text") {
+                    append(block.optString("text", ""))
+                }
+            }
+        }
+        return combined.ifBlank { throw IllegalStateException("Claude returned empty text.") }
     }
 
     private fun callOpenAiCompatible(

@@ -3,6 +3,7 @@
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
 import android.util.Log
+import com.devqissy.mary.R
 import com.devqissy.mary.data.SettingsStore
 import com.devqissy.mary.llm.LlmClient
 import com.devqissy.mary.llm.RateLimitException
@@ -43,25 +44,26 @@ object AgentController {
         if (trimmedGoal.isBlank()) return
         if (activeJob?.isActive == true) return
 
+        val appCtx = context.applicationContext
         val service = AgentAccessibilityService.instance
         if (service == null) {
             _state.update {
                 it.copy(
                     isRunning = false,
-                    statusText = "ابتدا سرویس دسترسی‌پذیری مری را فعال کنید.",
-                    lastResult = "سرویس دسترسی‌پذیری غیرفعال است."
+                    statusText = appCtx.getString(R.string.agent_err_accessibility_off),
+                    lastResult = appCtx.getString(R.string.agent_err_accessibility_off_short)
                 )
             }
             return
         }
 
-        val config = SettingsStore(context).load()
+        val config = SettingsStore(appCtx).load()
         if (config.apiKey.isBlank()) {
             _state.update {
                 it.copy(
                     isRunning = false,
-                    statusText = "کلید API در بخش تنظیمات وارد نشده است.",
-                    lastResult = "کلید API تنظیم نشده است."
+                    statusText = appCtx.getString(R.string.agent_err_no_api_key),
+                    lastResult = appCtx.getString(R.string.agent_err_no_api_key_short)
                 )
             }
             return
@@ -72,7 +74,7 @@ object AgentController {
         _state.value = AgentState(
             isRunning = true,
             goal = trimmedGoal,
-            statusText = "شروع اجرای دستور...",
+            statusText = appCtx.getString(R.string.agent_status_starting),
             logs = emptyList(),
             lastResult = null
         )
@@ -96,14 +98,14 @@ object AgentController {
                 for (step in 1..config.maxSteps) {
                     ensureActive()
 
-                    _state.update { it.copy(statusText = "مرحله $step: تصمیم‌گیری مدل...") }
+                    _state.update { it.copy(statusText = appCtx.getString(R.string.agent_status_thinking, step)) }
                     overlay?.setThinking(true)
 
-                    val decision = requestWithRetry(config, trimmedGoal, currentSnapshot, history)
+                    val decision = requestWithRetry(appCtx, config, trimmedGoal, currentSnapshot, history)
                     ensureActive()
 
                     val action = decision.action
-                    val actionSummary = action.describe()
+                    val actionSummary = action.describe(appCtx)
                     val thought = decision.thought.trim()
                     val logThought = thought.ifBlank { actionSummary }
 
@@ -114,11 +116,11 @@ object AgentController {
                         history += "Step $step: $blockReason"
                         appendLog(
                             step = step,
-                            thought = "جلوگیری از تکرار عملیات قبلی",
+                            thought = appCtx.getString(R.string.agent_blocked_thought),
                             actionSummary = actionSummary
                         )
                         if (consecutiveBlocks >= 2) {
-                            finishRun("عملیات پیش‌تر انجام شده بود؛ برای جلوگیری از تکرار متوقف شد.", overlay)
+                            finishRun(appCtx.getString(R.string.agent_blocked_finish), overlay)
                             completed = true
                             break
                         }
@@ -139,7 +141,11 @@ object AgentController {
                         break
                     }
                     if (action is AgentAction.Fail) {
-                        finishRun("متوقف شد: ${action.reason}", overlay, isError = true)
+                        finishRun(
+                            appCtx.getString(R.string.agent_stopped_with_reason, action.reason),
+                            overlay,
+                            isError = true
+                        )
                         completed = true
                         break
                     }
@@ -164,8 +170,8 @@ object AgentController {
                     if (!succeeded && action is AgentAction.OpenApp) {
                         appendLog(
                             step = step,
-                            thought = "برنامه «${action.appName}» پیدا نشد.",
-                            actionSummary = "خطا در باز کردن برنامه",
+                            thought = appCtx.getString(R.string.agent_app_not_found, action.appName),
+                            actionSummary = appCtx.getString(R.string.agent_app_open_error),
                             isError = true
                         )
                     }
@@ -175,28 +181,29 @@ object AgentController {
 
                 if (!completed) {
                     finishRun(
-                        "به سقف ${config.maxSteps} مرحله رسید و متوقف شد.",
+                        appCtx.getString(R.string.agent_max_steps_reached, config.maxSteps),
                         overlay,
                         isError = true
                     )
                 }
             } catch (_: CancellationException) {
+                val stoppedMsg = appCtx.getString(R.string.agent_stopped_by_user)
                 _state.update {
                     it.copy(
                         isRunning = false,
-                        statusText = "توسط کاربر متوقف شد.",
-                        lastResult = "اجرا توسط کاربر متوقف شد."
+                        statusText = stoppedMsg,
+                        lastResult = stoppedMsg
                     )
                 }
                 overlay?.setAgentRunning(false, "")
                 overlay?.hideCursor()
             } catch (e: Exception) {
                 Log.e(TAG, "Agent run failed: ${e.message}", e)
-                val msg = e.message ?: "خطای غیرمنتظره در اجرای ایجنت."
+                val msg = e.message ?: appCtx.getString(R.string.agent_unexpected_error)
                 appendLog(
                     step = _state.value.logs.size + 1,
                     thought = msg,
-                    actionSummary = "خطا",
+                    actionSummary = appCtx.getString(R.string.agent_error_label),
                     isError = true
                 )
                 finishRun(msg, overlay, isError = true)
@@ -204,18 +211,19 @@ object AgentController {
         }
     }
 
-    fun stop() {
+    fun stop(context: Context? = null) {
         activeJob?.cancel()
         activeJob = null
         val overlay = AgentAccessibilityService.instance?.overlayController
         overlay?.setAgentRunning(false, "")
         overlay?.hideCursor()
+        val stoppedText = context?.getString(R.string.agent_stopped) ?: "Stopped."
         _state.update {
             if (it.isRunning) {
                 it.copy(
                     isRunning = false,
-                    statusText = "متوقف شد.",
-                    lastResult = "اجرا متوقف شد."
+                    statusText = stoppedText,
+                    lastResult = stoppedText
                 )
             } else {
                 it
@@ -223,9 +231,10 @@ object AgentController {
         }
     }
 
-    fun clearLogs() {
+    fun clearLogs(context: Context? = null) {
         if (_state.value.isRunning) return
-        _state.update { it.copy(logs = emptyList(), lastResult = null, statusText = "آماده دریافت دستور") }
+        val readyText = context?.getString(R.string.agent_status_ready) ?: ""
+        _state.update { it.copy(logs = emptyList(), lastResult = null, statusText = readyText) }
     }
 
     private suspend fun executeAction(
@@ -316,6 +325,7 @@ object AgentController {
     }
 
     private suspend fun requestWithRetry(
+        context: Context,
         config: com.devqissy.mary.model.ApiConfig,
         goal: String,
         snapshot: ScreenSnapshot,
@@ -323,7 +333,10 @@ object AgentController {
     ) = try {
         llmClient.requestNextAction(config, goal, snapshot, history)
     } catch (_: RateLimitException) {
-        updateStatus("محدودیت نرخ API، تلاش مجدد تا ۴ ثانیه...", AgentAccessibilityService.instance?.overlayController)
+        updateStatus(
+            context.getString(R.string.agent_rate_limit_retry),
+            AgentAccessibilityService.instance?.overlayController
+        )
         delay(4000L)
         llmClient.requestNextAction(config, goal, snapshot, history)
     }

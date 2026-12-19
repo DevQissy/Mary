@@ -1,5 +1,8 @@
 ﻿package com.devqissy.mary.model
 
+import android.content.Context
+import com.devqissy.mary.R
+
 sealed interface AgentAction {
     data class Tap(val x: Int, val y: Int, val label: String = "") : AgentAction
     data class LongPress(val x: Int, val y: Int, val label: String = "") : AgentAction
@@ -24,18 +27,40 @@ sealed interface AgentAction {
     data class Done(val message: String) : AgentAction
     data class Fail(val reason: String) : AgentAction
 
+    fun describe(context: Context): String = when (this) {
+        is Tap -> if (label.isNotBlank()) {
+            context.getString(R.string.action_tap_label, label, x, y)
+        } else {
+            context.getString(R.string.action_tap_xy, x, y)
+        }
+        is LongPress -> if (label.isNotBlank()) {
+            context.getString(R.string.action_long_press_label, label, x, y)
+        } else {
+            context.getString(R.string.action_long_press_xy, x, y)
+        }
+        is Swipe -> context.getString(R.string.action_swipe, x1, y1, x2, y2)
+        is Type -> context.getString(R.string.action_type, text)
+        Back -> context.getString(R.string.action_back)
+        Home -> context.getString(R.string.action_home)
+        Recents -> context.getString(R.string.action_recents)
+        is OpenApp -> context.getString(R.string.action_open_app, appName)
+        is Wait -> context.getString(R.string.action_wait, ms)
+        is Done -> context.getString(R.string.action_done, message)
+        is Fail -> context.getString(R.string.action_fail, reason)
+    }
+
     fun describe(): String = when (this) {
-        is Tap -> if (label.isNotBlank()) "کلیک روی «$label» ($x, $y)" else "کلیک ($x, $y)"
-        is LongPress -> if (label.isNotBlank()) "نگه‌داشتن روی «$label» ($x, $y)" else "نگه‌داشتن ($x, $y)"
-        is Swipe -> "کشیدن از ($x1, $y1) به ($x2, $y2)"
-        is Type -> "تایپ «$text»"
-        Back -> "دکمه بازگشت"
-        Home -> "رفتن به صفحه اصلی"
-        Recents -> "برنامه‌های اخیر"
-        is OpenApp -> "باز کردن «$appName»"
-        is Wait -> "صبر (${ms}ms)"
-        is Done -> "پایان: $message"
-        is Fail -> "توقف با خطا: $reason"
+        is Tap -> if (label.isNotBlank()) "Tap \"$label\" ($x, $y)" else "Tap ($x, $y)"
+        is LongPress -> if (label.isNotBlank()) "Long-press \"$label\" ($x, $y)" else "Long-press ($x, $y)"
+        is Swipe -> "Swipe ($x1, $y1) -> ($x2, $y2)"
+        is Type -> "Type \"$text\""
+        Back -> "Navigate Back"
+        Home -> "Go to Home"
+        Recents -> "Recent Apps"
+        is OpenApp -> "Open \"$appName\""
+        is Wait -> "Wait (${ms}ms)"
+        is Done -> "Done: $message"
+        is Fail -> "Failed: $reason"
     }
 }
 
@@ -55,7 +80,7 @@ data class AgentStepLog(
 data class AgentState(
     val isRunning: Boolean = false,
     val goal: String = "",
-    val statusText: String = "آماده دریافت دستور",
+    val statusText: String = "",
     val logs: List<AgentStepLog> = emptyList(),
     val lastResult: String? = null
 )
