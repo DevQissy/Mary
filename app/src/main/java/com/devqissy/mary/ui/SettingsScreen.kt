@@ -5,21 +5,22 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -71,6 +72,15 @@ fun SettingsScreen(
     val scope = rememberCoroutineScope()
     val llmClient = remember { LlmClient() }
 
+    val borderlessFieldColors = TextFieldDefaults.colors(
+        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        disabledContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        focusedIndicatorColor = Color.Transparent,
+        unfocusedIndicatorColor = Color.Transparent,
+        disabledIndicatorColor = Color.Transparent
+    )
+
     fun currentDraft() = config.copy(
         provider = provider,
         apiKey = apiKey.trim(),
@@ -83,260 +93,215 @@ fun SettingsScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
+            SettingsSection(
+                title = "پیکربندی مدل هوش مصنوعی",
+                subtitle = "انتخاب سریع مدل‌های رایگان یا وارد کردن مشخصات دلخواه API"
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "پیشنهاد مدل‌های رایگان",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Text(
-                        text = "برای انتخاب سریع یکی از مدل‌های رایگان زیر را لمس کنید:",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(ApiConfig.presets) { preset ->
-                            val selected = provider == preset.provider && model.trim() == preset.model
-                            FilterChip(
-                                selected = selected,
-                                border = null,
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                                ),
-                                onClick = {
-                                    provider = preset.provider
-                                    model = preset.model
-                                    if (preset.baseUrl.isNotBlank()) {
-                                        baseUrl = preset.baseUrl
-                                    }
-                                    feedback = null
-                                },
-                                label = { Text(preset.label) }
-                            )
-                        }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(ApiConfig.presets) { preset ->
+                        val selected = provider == preset.provider && model.trim() == preset.model
+                        FilterChip(
+                            selected = selected,
+                            border = null,
+                            shape = RoundedCornerShape(99.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer
+                            ),
+                            onClick = {
+                                provider = preset.provider
+                                model = preset.model
+                                if (preset.baseUrl.isNotBlank()) {
+                                    baseUrl = preset.baseUrl
+                                }
+                                feedback = null
+                            },
+                            label = { Text(preset.label) }
+                        )
                     }
                 }
-            }
-        }
 
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "تنظیمات اتصال API",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        ApiProvider.entries.forEach { item ->
-                            FilterChip(
-                                selected = provider == item,
-                                border = null,
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                                ),
-                                onClick = { provider = item },
-                                label = {
-                                    Text(
-                                        if (item == ApiProvider.GEMINI) "Gemini" else "OpenAI-Compatible"
-                                    )
-                                }
-                            )
-                        }
-                    }
-
-                    val borderlessColors = TextFieldDefaults.colors(
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent,
-                        disabledIndicatorColor = Color.Transparent
-                    )
-
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        TextField(
-                            value = apiKey,
-                            onValueChange = { apiKey = it },
-                            label = { Text("API Key") },
-                            singleLine = true,
-                            visualTransformation = if (showKey) {
-                                VisualTransformation.None
-                            } else {
-                                PasswordVisualTransformation()
-                            },
-                            trailingIcon = {
-                                TextButton(onClick = { showKey = !showKey }) {
-                                    Text(if (showKey) "مخفی" else "نمایش")
-                                }
-                            },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = borderlessColors
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ApiProvider.entries.forEach { item ->
+                        FilterChip(
+                            selected = provider == item,
+                            border = null,
+                            shape = RoundedCornerShape(99.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer
+                            ),
+                            onClick = { provider = item },
+                            label = {
+                                Text(
+                                    if (item == ApiProvider.GEMINI) "Google Gemini" else "OpenAI-Compatible"
+                                )
+                            }
                         )
-
-                        TextField(
-                            value = model,
-                            onValueChange = { model = it },
-                            label = { Text("Model Name") },
-                            singleLine = true,
-                            placeholder = { Text("gemini-2.5-flash") },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
-                            colors = borderlessColors
-                        )
-
-                        if (provider == ApiProvider.OPENAI_COMPATIBLE) {
-                            TextField(
-                                value = baseUrl,
-                                onValueChange = { baseUrl = it },
-                                label = { Text("Base URL") },
-                                singleLine = true,
-                                placeholder = { Text("https://api.groq.com/openai/v1") },
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = borderlessColors
-                            )
-                        }
                     }
+                }
 
-                    Text(
-                        text = if (provider == ApiProvider.GEMINI) {
-                            "کلید رایگان Gemini را می‌توانید از Google AI Studio (aistudio.google.com) دریافت کنید."
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    TextField(
+                        value = apiKey,
+                        onValueChange = { apiKey = it },
+                        label = { Text("API Key") },
+                        singleLine = true,
+                        visualTransformation = if (showKey) {
+                            VisualTransformation.None
                         } else {
-                            "از هر سرویس سازگار با OpenAI مثل Groq یا OpenRouter با مدل‌های رایگان پشتیبانی می‌کند."
+                            PasswordVisualTransformation()
                         },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        trailingIcon = {
+                            TextButton(onClick = { showKey = !showKey }) {
+                                Text(if (showKey) "پنهان" else "نمایش")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = borderlessFieldColors
                     )
+
+                    TextField(
+                        value = model,
+                        onValueChange = { model = it },
+                        label = { Text("Model Name") },
+                        singleLine = true,
+                        placeholder = { Text("gemini-2.5-flash") },
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = borderlessFieldColors
+                    )
+
+                    if (provider == ApiProvider.OPENAI_COMPATIBLE) {
+                        TextField(
+                            value = baseUrl,
+                            onValueChange = { baseUrl = it },
+                            label = { Text("Base URL") },
+                            singleLine = true,
+                            placeholder = { Text("https://api.groq.com/openai/v1") },
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(16.dp),
+                            colors = borderlessFieldColors
+                        )
+                    }
                 }
+
+                Text(
+                    text = if (provider == ApiProvider.GEMINI) {
+                        "کلید رایگان Google Gemini از طریق Google AI Studio (aistudio.google.com) قابل دریافت است."
+                    } else {
+                        "سازگار با ارائه‌دهندگان OpenAI-Compatible از جمله Groq و OpenRouter."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
 
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
+            SettingsSection(
+                title = "رفتار و محدودیت‌های اجرا",
+                subtitle = "تنظیم سقف مراحل خودکار و نحوه تحلیل صفحه"
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "رفتار ایجنت",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-
-                    Column {
-                        Text(
-                            text = "حداکثر مراحل در هر دستور: ${maxSteps.roundToInt()} مرحله",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        Slider(
-                            value = maxSteps,
-                            onValueChange = { maxSteps = it },
-                            valueRange = 5f..30f,
-                            steps = 24
-                        )
-                    }
-
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "حداکثر گام در هر فرمان",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(99.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
                             Text(
-                                text = "ارسال اسکرین‌شات به مدل (Vision)",
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                    "برای صفحات گرافیکی مفید است؛ خاموش بودن آن سریع‌تر و کم‌مصرف‌تر است."
-                                } else {
-                                    "نیازمند اندروید ۱۱ به بالا"
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "${maxSteps.roundToInt()} گام",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                             )
                         }
-                        Switch(
-                            checked = sendScreenshot && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
-                            enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
-                            onCheckedChange = { sendScreenshot = it }
+                    }
+                    Slider(
+                        value = maxSteps,
+                        onValueChange = { maxSteps = it },
+                        valueRange = 5f..30f,
+                        steps = 24
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Text(
+                            text = "تحلیل تصویری صفحه (Vision)",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Text(
+                            text = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                                "ارسال اسکرین‌شات همراه با ساختار صفحه؛ غیرفعال بودن آن سریع‌تر و کم‌مصرف‌تر است."
+                            } else {
+                                "این قابلیت نیازمند اندروید ۱۱ یا بالاتر است."
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
+                    Switch(
+                        checked = sendScreenshot && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
+                        enabled = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R,
+                        onCheckedChange = { sendScreenshot = it }
+                    )
                 }
             }
         }
 
         item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
+            SettingsSection(
+                title = "بیدارباش صوتی آفلاین (Vosk)",
+                subtitle = "پردازش کاملاً درون‌دستگاهی و بدون نیاز به اینترنت یا کلید"
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "بیدارباش صوتی آفلاین (Vosk)",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
-                    )
-
-                    Text(
-                        text = "مدل فارسی به‌صورت ۱۰۰٪ آفلاین داخل خود اپلیکیشن قرار دارد و بدون نیاز به کلید یا اینترنت کار می‌کند.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(ApiConfig.wakeWordSuggestions) { phrase ->
-                            FilterChip(
-                                selected = wakeWordPhrase.trim() == phrase,
-                                border = null,
-                                colors = FilterChipDefaults.filterChipColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                                ),
-                                onClick = { wakeWordPhrase = phrase },
-                                label = { Text(phrase) }
-                            )
-                        }
-                    }
-
-                    TextField(
-                        value = wakeWordPhrase,
-                        onValueChange = { wakeWordPhrase = it },
-                        label = { Text("کلمه یا عبارت بیدارباش (فارسی)") },
-                        singleLine = true,
-                        placeholder = { Text("هی مری") },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = TextFieldDefaults.colors(
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            disabledIndicatorColor = Color.Transparent
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(ApiConfig.wakeWordSuggestions) { phrase ->
+                        FilterChip(
+                            selected = wakeWordPhrase.trim() == phrase,
+                            border = null,
+                            shape = RoundedCornerShape(99.dp),
+                            colors = FilterChipDefaults.filterChipColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceContainer
+                            ),
+                            onClick = { wakeWordPhrase = phrase },
+                            label = { Text(phrase) }
                         )
-                    )
+                    }
                 }
+
+                TextField(
+                    value = wakeWordPhrase,
+                    onValueChange = { wakeWordPhrase = it },
+                    label = { Text("عبارت بیدارباش فارسی") },
+                    singleLine = true,
+                    placeholder = { Text("هی مری") },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = borderlessFieldColors
+                )
             }
         }
 
@@ -349,10 +314,13 @@ fun SettingsScreen(
                     onClick = {
                         val draft = currentDraft()
                         onSave(draft)
-                        feedback = "تنظیمات ذخیره شد."
+                        feedback = "تنظیمات با موفقیت ذخیره شد."
                         feedbackIsError = false
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
+                    shape = RoundedCornerShape(16.dp)
                 ) {
                     Text("ذخیره تنظیمات")
                 }
@@ -362,7 +330,7 @@ fun SettingsScreen(
                         val draft = currentDraft()
                         onSave(draft)
                         testing = true
-                        feedback = "در حال تست اتصال..."
+                        feedback = "در حال بررسی ارتباط با سرور..."
                         feedbackIsError = false
                         scope.launch {
                             val result = llmClient.testConnection(draft)
@@ -371,38 +339,78 @@ fun SettingsScreen(
                                 feedback = msg
                                 feedbackIsError = false
                             }.onFailure { err ->
-                                feedback = err.message ?: "خطا در برقراری اتصال"
+                                feedback = err.message ?: "برقراری ارتباط با سرویس ناموفق بود."
                                 feedbackIsError = true
                             }
                         }
                     },
                     enabled = !testing && apiKey.isNotBlank(),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(50.dp),
+                    shape = RoundedCornerShape(16.dp)
                 ) {
-                    Text(if (testing) "در حال تست..." else "تست اتصال")
+                    Text(if (testing) "در حال بررسی..." else "بررسی اتصال")
                 }
             }
         }
 
         if (!feedback.isNullOrBlank()) {
             item {
-                Card(
+                Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (feedbackIsError) {
-                            MaterialTheme.colorScheme.errorContainer
-                        } else {
-                            MaterialTheme.colorScheme.secondaryContainer
-                        }
-                    )
+                    shape = RoundedCornerShape(18.dp),
+                    color = if (feedbackIsError) {
+                        MaterialTheme.colorScheme.errorContainer
+                    } else {
+                        MaterialTheme.colorScheme.secondaryContainer
+                    }
                 ) {
                     Text(
                         text = feedback.orEmpty(),
                         style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(14.dp)
+                        color = if (feedbackIsError) {
+                            MaterialTheme.colorScheme.onErrorContainer
+                        } else {
+                            MaterialTheme.colorScheme.onSecondaryContainer
+                        },
+                        modifier = Modifier.padding(16.dp)
                     )
                 }
             }
+        }
+
+        item { Spacer(Modifier.height(12.dp)) }
+    }
+}
+
+@Composable
+private fun SettingsSection(
+    title: String,
+    subtitle: String,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            content()
         }
     }
 }
