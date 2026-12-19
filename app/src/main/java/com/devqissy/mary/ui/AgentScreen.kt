@@ -2,6 +2,7 @@
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -60,6 +61,8 @@ import com.devqissy.mary.model.AgentState
 import com.devqissy.mary.model.AgentStepLog
 import com.devqissy.mary.model.ApiConfig
 import com.devqissy.mary.voice.VoiceInputManager
+import com.devqissy.mary.voice.WakeWordService
+import com.devqissy.mary.voice.WakeWordState
 
 private val sampleCommands = listOf(
     "تنظیمات را باز کن",
@@ -70,11 +73,13 @@ private val sampleCommands = listOf(
 @Composable
 fun AgentScreen(
     agentState: AgentState,
+    wakeWordState: WakeWordState,
     config: ApiConfig,
     isAccessibilityEnabled: Boolean,
     onOpenAccessibilitySettings: () -> Unit,
     onOpenApiSettings: () -> Unit,
     onToggleFloatingDock: (Boolean) -> Unit,
+    onToggleWakeWord: (Boolean) -> Unit,
     onRunCommand: (String) -> Unit,
     onStop: () -> Unit,
     onClearLogs: () -> Unit,
@@ -89,10 +94,14 @@ fun AgentScreen(
     val hasApiKey = config.apiKey.isNotBlank()
 
     DisposableEffect(voiceManager) {
-        onDispose { voiceManager.stop() }
+        onDispose {
+            voiceManager.stop()
+            WakeWordService.resumeIfRunning(context)
+        }
     }
 
     fun startVoiceRecognition() {
+        WakeWordService.pauseIfRunning(context)
         voiceFeedback = "در حال گوش دادن... صحبت کنید"
         isListening = true
         voiceManager.startListening(
@@ -103,10 +112,12 @@ fun AgentScreen(
                 isListening = false
                 command = finalText
                 voiceFeedback = null
+                WakeWordService.resumeIfRunning(context)
             },
             onError = { err ->
                 isListening = false
                 voiceFeedback = err
+                WakeWordService.resumeIfRunning(context)
             }
         )
     }
@@ -121,11 +132,56 @@ fun AgentScreen(
         }
     }
 
+    val wakeWordPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { results ->
+        val micGranted = results[Manifest.permission.RECORD_AUDIO] == true ||
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+        if (micGranted) {
+            onToggleWakeWord(true)
+        } else {
+            voiceFeedback = "برای بیدارباش صوتی نیاز به دسترسی میکروفون است."
+        }
+    }
+
+    fun handleWakeWordSwitch(enable: Boolean) {
+        if (!enable) {
+            onToggleWakeWord(false)
+            return
+        }
+        if (config.picovoiceAccessKey.isBlank()) {
+            onOpenApiSettings()
+            return
+        }
+        val needed = buildList {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                add(Manifest.permission.RECORD_AUDIO)
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                add(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+        if (needed.isEmpty()) {
+            onToggleWakeWord(true)
+        } else {
+            wakeWordPermissionLauncher.launch(needed.toTypedArray())
+        }
+    }
+
     fun onToggleVoice() {
         if (isListening) {
             voiceManager.stop()
             isListening = false
             voiceFeedback = null
+            WakeWordService.resumeIfRunning(context)
             return
         }
         val granted = ContextCompat.checkSelfPermission(
@@ -150,9 +206,13 @@ fun AgentScreen(
                 hasApiKey = hasApiKey,
                 modelName = config.model,
                 showFloatingDock = config.showFloatingButton,
+                wakeWordState = wakeWordState,
+                hasPicovoiceKey = config.picovoiceAccessKey.isNotBlank(),
+                wakeWordLabel = config.activeWakeWordLabel,
                 onOpenAccessibilitySettings = onOpenAccessibilitySettings,
                 onOpenApiSettings = onOpenApiSettings,
-                onToggleFloatingDock = onToggleFloatingDock
+                onToggleFloatingDock = onToggleFloatingDock,
+                onToggleWakeWord = { handleWakeWordSwitch(it) }
             )
         }
 
@@ -229,9 +289,13 @@ private fun StatusCard(
     hasApiKey: Boolean,
     modelName: String,
     showFloatingDock: Boolean,
+    wakeWordState: WakeWordState,
+    hasPicovoiceKey: Boolean,
+    wakeWordLabel: String,
     onOpenAccessibilitySettings: () -> Unit,
     onOpenApiSettings: () -> Unit,
-    onToggleFloatingDock: (Boolean) -> Unit
+    onToggleFloatingDock: (Boolean) -> Unit,
+    onToggleWakeWord: (Boolean) -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -287,6 +351,41 @@ private fun StatusCard(
                 Switch(
                     checked = showFloatingDock,
                     onCheckedChange = onToggleFloatingDock
+                )
+            }
+
+            HorizontalDivider()
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "بیدارباش صوتی (Porcupine)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium
+                    )
+                    val subtitle = when {
+                        wakeWordState.isRunning -> "فعال — بگویید «${wakeWordState.activeKeyword}»"
+                        !wakeWordState.errorMessage.isNullOrBlank() -> wakeWordState.errorMessage
+                        hasPicovoiceKey -> "خاموش — کلمه انتخابی: $wakeWordLabel"
+                        else -> "ابتدا Picovoice AccessKey را در تنظیمات وارد کنید"
+                    }
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (!wakeWordState.errorMessage.isNullOrBlank() && !wakeWordState.isRunning) {
+                            MaterialTheme.colorScheme.error
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+                Switch(
+                    checked = wakeWordState.isRunning,
+                    onCheckedChange = onToggleWakeWord
                 )
             }
         }

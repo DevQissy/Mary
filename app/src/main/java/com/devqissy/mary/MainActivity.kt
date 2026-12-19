@@ -34,6 +34,7 @@ import com.devqissy.mary.service.AgentAccessibilityService
 import com.devqissy.mary.ui.AgentScreen
 import com.devqissy.mary.ui.SettingsScreen
 import com.devqissy.mary.ui.theme.MaryTheme
+import com.devqissy.mary.voice.WakeWordService
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,6 +77,8 @@ private fun MaryApp(
 
     val agentState by AgentController.state.collectAsState()
     val isAccessibilityEnabled by AgentAccessibilityService.isConnected.collectAsState()
+    val wakeWordState by WakeWordService.state.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -116,6 +119,7 @@ private fun MaryApp(
         if (selectedTab == 0) {
             AgentScreen(
                 agentState = agentState,
+                wakeWordState = wakeWordState,
                 config = config,
                 isAccessibilityEnabled = isAccessibilityEnabled,
                 onOpenAccessibilitySettings = onOpenAccessibilitySettings,
@@ -125,6 +129,16 @@ private fun MaryApp(
                     config = updated
                     settingsStore.save(updated)
                     AgentAccessibilityService.instance?.updateFloatingDockPreference(enabled)
+                },
+                onToggleWakeWord = { enabled ->
+                    val updated = config.copy(wakeWordEnabled = enabled)
+                    config = updated
+                    settingsStore.save(updated)
+                    if (enabled) {
+                        WakeWordService.start(context)
+                    } else {
+                        WakeWordService.stop(context)
+                    }
                 },
                 onRunCommand = onStartAgentFromApp,
                 onStop = { AgentController.stop() },
@@ -137,6 +151,9 @@ private fun MaryApp(
                 onSave = { updated ->
                     config = updated
                     settingsStore.save(updated)
+                    if (wakeWordState.isRunning) {
+                        WakeWordService.start(context)
+                    }
                 },
                 modifier = Modifier.padding(innerPadding)
             )
